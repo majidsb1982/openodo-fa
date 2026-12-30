@@ -16,11 +16,21 @@ import java.math.RoundingMode
 import java.util.Locale
 
 object VehicleValueFormatter {
+    /** Display preferences applied by AppViewModel; defaults to plain Latin output. */
     @Volatile
-    var prefs: NumberFormatPrefs = NumberFormatPrefs()
+    var prefs: NumberFormatPrefs = NumberFormatPrefs.WESTERN
 
     fun parseDecimal(text: String, locale: Locale = Locale.getDefault()): BigDecimal? {
-        val normalized = prefs.normalizeInput(text)
+        val western = prefs.toWesternDigits(text.trim())
+        val localeDecimal = java.text.DecimalFormatSymbols.getInstance(locale).decimalSeparator
+        // A single comma without a dot is a decimal comma on comma-decimal locales.
+        val normalized = if (localeDecimal == ',' && prefs.decimalSeparator == "." &&
+            western.count { it == ',' } == 1 && !western.contains('.') && !western.contains('٫')
+        ) {
+            western.replace(',', '.')
+        } else {
+            prefs.normalizeInput(text)
+        }
         if (normalized.isEmpty()) return null
         return runCatching { BigDecimal(normalized) }.getOrNull()
     }

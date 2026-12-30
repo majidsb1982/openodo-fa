@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
+import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -60,7 +62,10 @@ import ca.cyberengma.openodo.core.validation.Validators
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
+import ca.cyberengma.openodo.ui.util.CurrencyCatalog
 import ca.cyberengma.openodo.ui.util.Jalali
+import ca.cyberengma.openodo.ui.util.NumberFormatPrefs
+import java.math.BigDecimal
 import ca.cyberengma.openodo.ui.util.JalaliDatePickerDialog
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -69,12 +74,12 @@ import java.util.Locale
 private enum class Destination(val route: String, val label: String, val icon: ImageVector) {
     VEHICLES("vehicles", "خودروها", Icons.Outlined.DirectionsCar),
     DASHBOARD("dashboard", "داشبورد", Icons.Outlined.Speed),
-    RECORDS("records", "سوابق", Icons.Outlined.ReceiptLong),
+    RECORDS("records", "سوابق", Icons.AutoMirrored.Outlined.ReceiptLong),
     REMINDERS("reminders", "یادآورها", Icons.Outlined.Notifications),
     SETTINGS("settings", "تنظیمات", Icons.Outlined.Settings),
     STATS("statistics", "آمار", Icons.Outlined.BarChart),
     DATA("portability", "داده", Icons.Outlined.Storage),
-    TYPES("record-types", "انواع", Icons.Outlined.Category),
+    TYPES("record-types", "انواع سرویس", Icons.Outlined.Category),
 }
 
 internal fun initialAppRoute(hasVehicles: Boolean): String =
@@ -134,7 +139,7 @@ fun OpenOdoApp(viewModel: AppViewModel) {
         NavHost(navController, startDestination = startRoute, modifier = Modifier.padding(padding)) {
             composable(Destination.VEHICLES.route) { VehiclesScreen(state, viewModel, Modifier) }
             composable(Destination.DASHBOARD.route) {
-                DashboardScreen(state, viewModel, Modifier, { navController.navigate("fuel/new") }, { navController.navigate("expense/new") }, { navController.navigate("reminder/new") }, { id -> navController.navigate("reminder/edit/$id") })
+                DashboardScreen(state, viewModel, Modifier, { navController.navigate("fuel/new") }, { navController.navigate("expense/new") }, { navController.navigate("reminder/new") }, { id -> navController.navigate("reminder/edit/$id") }, { navController.navigate(Destination.VEHICLES.route) })
             }
             composable(Destination.RECORDS.route) { RecordsScreen(state, viewModel, Modifier, null) {} }
             composable(Destination.REMINDERS.route) { RemindersScreen(state, viewModel, Modifier, false) {} }
@@ -287,7 +292,7 @@ private fun SettingsRow(title: String, detail: String, onClick: (() -> Unit)? = 
                 Text(title, fontWeight = FontWeight.SemiBold)
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (onClick != null) Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -400,16 +405,46 @@ private fun VehicleCard(v: Vehicle, active: Boolean, onClick: () -> Unit, onEdit
 }
 
 @Composable
+private fun CurrencyField(currency: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = remember(currency) {
+        val items = CurrencyCatalog.items
+        if (items.any { it.code == currency }) items else listOf(CurrencyCatalog.Item(currency, currency)) + items
+    }
+    val currentLabel = options.firstOrNull { it.code == currency }?.label ?: currency
+    Box {
+        TextField(
+            value = currentLabel,
+            onValueChange = {},
+            modifier = Modifier.fillMaxWidth(),
+            readOnly = true,
+            label = { Text("واحد پول") },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
+            singleLine = true,
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text(item.label) },
+                    onClick = { onSelect(item.code); expanded = false },
+                )
+            }
+        }
+        Box(Modifier.matchParentSize().clickable { expanded = true })
+    }
+}
+
+@Composable
 private fun VehicleForm(save: (Vehicle) -> Unit, cancel: () -> Unit, modifier: Modifier, initial: Vehicle? = null) {
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
     var make by remember(initial) { mutableStateOf(initial?.make ?: "") }
     var model by remember(initial) { mutableStateOf(initial?.model ?: "") }
-    var currency by remember(initial) { mutableStateOf(initial?.currency ?: "USD") }
+    var currency by remember(initial) { mutableStateOf(initial?.currency ?: "IRT") }
     var distance by remember(initial) { mutableStateOf(initial?.distanceUnit ?: DistanceUnit.KILOMETRES) }
     var volume by remember(initial) { mutableStateOf(initial?.volumeUnit ?: VolumeUnit.LITRES) }
     var energy by remember(initial) { mutableStateOf(initial?.energyUnit ?: EnergyUnit.KILOWATT_HOURS) }
     var fuelType by remember(initial) { mutableStateOf(initial?.fuelType ?: FuelType.FUEL) }
-    val dirty = name != (initial?.name ?: "") || make != (initial?.make ?: "") || model != (initial?.model ?: "") || currency != (initial?.currency ?: "USD") || distance != (initial?.distanceUnit ?: DistanceUnit.KILOMETRES) || volume != (initial?.volumeUnit ?: VolumeUnit.LITRES) || energy != (initial?.energyUnit ?: EnergyUnit.KILOWATT_HOURS) || fuelType != (initial?.fuelType ?: FuelType.FUEL)
+    val dirty = name != (initial?.name ?: "") || make != (initial?.make ?: "") || model != (initial?.model ?: "") || currency != (initial?.currency ?: "IRT") || distance != (initial?.distanceUnit ?: DistanceUnit.KILOMETRES) || volume != (initial?.volumeUnit ?: VolumeUnit.LITRES) || energy != (initial?.energyUnit ?: EnergyUnit.KILOWATT_HOURS) || fuelType != (initial?.fuelType ?: FuelType.FUEL)
     val requestCancel = rememberDiscardRequest(dirty, cancel)
 
     ScreenHeader(if (initial == null) "افزودن خودرو" else "ویرایش خودرو", modifier) {
@@ -433,7 +468,7 @@ private fun VehicleForm(save: (Vehicle) -> Unit, cancel: () -> Unit, modifier: M
                 item { Text("واحد انرژی", style = MaterialTheme.typography.titleSmall) }
                 item { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { EnergyUnit.entries.forEach { FilterChip(energy == it, { energy = it }, label = { Text(energyLabel(it)) }) } } }
             }
-            item { TextField(currency, { currency = it.uppercase().take(3) }, Modifier.fillMaxWidth(), label = { Text("ارز (کد ISO)") }, singleLine = true) }
+            item { CurrencyField(currency, { currency = it }) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = requestCancel, Modifier.weight(1f)) { Text("انصراف") }
@@ -443,7 +478,7 @@ private fun VehicleForm(save: (Vehicle) -> Unit, cancel: () -> Unit, modifier: M
                                 id = initial?.id ?: 0, name = name, make = make, model = model,
                                 year = initial?.year ?: 2024, vin = initial?.vin, photoFileName = initial?.photoFileName,
                                 distanceUnit = distance, volumeUnit = volume, energyUnit = energy,
-                                currency = currency.ifBlank { "USD" }, fuelType = fuelType,
+                                currency = currency.ifBlank { "IRT" }, fuelType = fuelType,
                                 manualOdometer = initial?.manualOdometer,
                                 manualOdometerAt = initial?.manualOdometerAt, isArchived = initial?.isArchived ?: false,
                                 notes = initial?.notes, createdAt = initial?.createdAt ?: 0, updatedAt = System.currentTimeMillis(),
@@ -469,11 +504,12 @@ private fun DashboardScreen(
     onExpense: () -> Unit,
     onReminder: () -> Unit,
     onEditReminder: (Long) -> Unit,
+    onVehicles: () -> Unit,
 ) {
     val v = state.vehicles.firstOrNull { it.id == state.activeVehicleId }
     ScreenHeader(v?.name ?: "داشبورد", modifier, eyebrow = "داشبورد") {
         if (v == null) {
-            Column(Modifier.padding(20.dp)) { EmptyState("اولین خودرو را تنظیم کنید", "اُپن‌اُدو گزارش شما را روی همین دستگاه نگه می‌دارد.", "رفتن به خودروها") {} }
+            Column(Modifier.padding(20.dp)) { EmptyState("اولین خودرو را تنظیم کنید", "اُپن‌اُدو گزارش شما را روی همین دستگاه نگه می‌دارد.", "رفتن به خودروها", onVehicles) }
             return@ScreenHeader
         }
         val fuels = viewModel.fuelEntries(v.id).collectAsState(initial = emptyList()).value
@@ -547,7 +583,7 @@ private sealed interface HistoryEntry {
 }
 
 private enum class HistoryFilter(val label: String) {
-    ALL("All"), FUEL("سوخت"), SERVICE("سرویس"), REPAIR("تعمیر"), UPGRADE("ارتقاء"), OTHER("سایر");
+    ALL("همه"), FUEL("سوخت"), SERVICE("سرویس"), REPAIR("تعمیر"), UPGRADE("ارتقا"), OTHER("سایر");
 
     fun categoryOrNull(): RecordCategory? = when (this) {
         SERVICE -> RecordCategory.SERVICE
@@ -608,9 +644,9 @@ private fun RecordsScreen(state: ShellState, vm: AppViewModel, modifier: Modifie
         }
     }
 
-    ScreenHeader("سابقه", modifier, actions = {
+    ScreenHeader("سوابق", modifier, actions = {
         Box {
-            IconButton(onClick = { addMenu = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن رکورد") }
+            IconButton(onClick = { addMenu = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن مورد") }
             DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                 DropdownMenuItem(text = { Text("افزودن سوخت") }, onClick = { addMenu = false; addFuel = true })
                 DropdownMenuItem(text = { Text("افزودن هزینه") }, onClick = { addMenu = false; addExpense = true })
@@ -645,7 +681,7 @@ private fun RecordsScreen(state: ShellState, vm: AppViewModel, modifier: Modifie
     deletingFuel?.let { entry ->
         AlertDialog(
             onDismissRequest = { deletingFuel = null },
-            title = { Text("حذف رکورد سوخت؟") },
+            title = { Text("حذف سوخت‌گیری؟") },
             text = { Text("حذف ${entry.fuelLabel} از ${Jalali.format(entry.date)}؟ قابل بازگشت نیست.") },
             confirmButton = { TextButton(onClick = { vm.deleteFuel(entry); deletingFuel = null }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deletingFuel = null }) { Text("انصراف") } },
@@ -654,8 +690,8 @@ private fun RecordsScreen(state: ShellState, vm: AppViewModel, modifier: Modifie
     deletingExpense?.let { record ->
         AlertDialog(
             onDismissRequest = { deletingExpense = null },
-            title = { Text("حذف رکورد هزینه؟") },
-            text = { Text("این هزینه حذف شود؟ یادآورهای مرتبط به جدیدترین رکورد منتقل یا بدون لنگر می‌شوند. قابل بازگشت نیست.") },
+            title = { Text("حذف هزینه؟") },
+            text = { Text("این هزینه حذف شود؟ یادآورهای مرتبط به جدیدترین مورد منتقل یا بدون لنگر می‌شوند. قابل بازگشت نیست.") },
             confirmButton = { TextButton(onClick = { vm.deleteExpense(record); deletingExpense = null }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deletingExpense = null }) { Text("انصراف") } },
         )
@@ -903,11 +939,11 @@ private fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, ca
             val priceDecimal = unitPrice.takeIf { it.isNotBlank() }?.let { VehicleValueFormatter.parseDecimal(it, locale) } ?: return
             if (priceDecimal.signum() == 0) return
             val digits = CurrencyMinorDigits.of(v.currency)
-            cost = VehicleValueFormatter.formatDecimal(amountDecimal.multiply(priceDecimal), locale, digits, digits)
+            cost = VehicleValueFormatter.formatDecimal(amountDecimal.multiply(priceDecimal), digits, digits)
         } else {
             val totalDecimal = cost.takeIf { it.isNotBlank() }?.let { VehicleValueFormatter.parseDecimal(it, locale) } ?: return
             if (amountDecimal.signum() == 0) return
-            unitPrice = VehicleValueFormatter.formatDecimal(totalDecimal.divide(amountDecimal, 12, java.math.RoundingMode.HALF_EVEN), locale, 3)
+            unitPrice = VehicleValueFormatter.formatDecimal(totalDecimal.divide(amountDecimal, 12, java.math.RoundingMode.HALF_EVEN), 3)
         }
     }
     val requestCancel = rememberDiscardRequest(dirty, cancel)
@@ -924,7 +960,7 @@ private fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, ca
         val parsedEnergy = if (kind == FuelKind.ELECTRIC) VehicleValueFormatter.parseEnergy(amount, v.energyUnit, locale) else null
         val candidate = if (parsedOdometer != null && parsedMoney != null && (parsedVolume != null || parsedEnergy != null)) FuelEntry(id = initial?.id ?: 0, vehicleId = v.id, date = date, odometer = parsedOdometer, kind = kind, volume = parsedVolume, energy = parsedEnergy, unitPrice = unitPrice.takeIf { it.isNotBlank() }?.let { VehicleValueFormatter.parseUnitPrice(it, v.currency, locale) }, totalCost = parsedMoney, fuelLabel = label.ifBlank { if (kind == FuelKind.LIQUID) "سوخت" else "شارژ" }, fullTank = full, missedPreviousFillUp = missed, stationName = station.ifBlank { null }, receiptFileName = receipt, notes = notes.ifBlank { null }, createdAt = initial?.createdAt ?: System.currentTimeMillis(), updatedAt = System.currentTimeMillis()) else null
         when (val validation = candidate?.let { Validators.fuelEntry(it, Clock.systemDefaultZone()) }) {
-            null -> error = "تاریخ، کیلومتر، مقدار اعشاری، هزینه و قیمت واحد اختیاری معتبر وارد کنید"
+            null -> error = "تاریخ، مسافت، مقدار، هزینه و در صورت نیاز قیمت واحد را درست وارد کنید"
             is ValidationResult.Error -> error = validation.message
             else -> save(candidate)
         }
@@ -1096,7 +1132,7 @@ private fun RecordTypeDropdown(types: List<RecordType>, selected: Long, onSelect
             onValueChange = {},
             Modifier.fillMaxWidth(),
             readOnly = true,
-            label = { Text("نوع رکورد") },
+            label = { Text("نوع سرویس") },
             trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
             singleLine = true,
         )
@@ -1213,7 +1249,7 @@ private fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit,
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = requestCancel, Modifier.weight(1f)) { Text("انصراف") }
                     Button(onClick = {
-                        val m = months.toIntOrNull()
+                        val m = NumberFormatPrefs().toWesternDigits(months.trim()).toIntOrNull()
                         val d = distance.takeIf { it.isNotBlank() }?.let { VehicleValueFormatter.parseDistance(it, v.distanceUnit, locale) }
                         val candidate = Reminder(id = initial?.id ?: 0, vehicleId = v.id, typeId = type, intervalDistance = d, intervalMonths = m, anchorDate = initial?.anchorDate, anchorOdometer = initial?.anchorOdometer, active = active)
                         when (val validation = Validators.reminder(candidate)) {
@@ -1235,19 +1271,19 @@ private fun ReminderCard(r: Reminder, s: ReminderStatus, name: String, v: Vehicl
     val locale = Locale.getDefault()
     val intervalParts = buildList {
         r.intervalDistance?.let { add("${VehicleValueFormatter.formatDistance(it, v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)}") }
-        r.intervalMonths?.let { add("$it mo") }
+        r.intervalMonths?.let { add("${faDigits(it.toLong())} ماه") }
     }
-    val intervalText = if (intervalParts.isEmpty()) "بدون بازه" else "هر ${intervalParts.joinToString(" or ")}"
+    val intervalText = if (intervalParts.isEmpty()) "بدون بازه" else "هر ${intervalParts.joinToString(" یا ")}"
     val remainingDays = s.remainingDays
     val remainingDistance = s.remainingDistance
     val nextDueDate = s.nextDueDate
     val nextDueOdometer = s.nextDueOdometer
     val intervalDistance = r.intervalDistance
     val remaining = when {
-        remainingDays != null && remainingDays < 0 -> "${-remainingDays} days past due"
-        remainingDistance != null && remainingDistance.value < 0 -> "${VehicleValueFormatter.formatDistance(Metres(-remainingDistance.value), v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)} past due"
-        remainingDays != null -> "$remainingDays days left"
-        remainingDistance != null -> "${VehicleValueFormatter.formatDistance(remainingDistance, v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)} left"
+        remainingDays != null && remainingDays < 0 -> "${faDigits(-remainingDays)} روز تأخیر"
+        remainingDistance != null && remainingDistance.value < 0 -> "${VehicleValueFormatter.formatDistance(Metres(-remainingDistance.value), v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)} تأخیر"
+        remainingDays != null -> "${faDigits(remainingDays)} روز مانده"
+        remainingDistance != null -> "${VehicleValueFormatter.formatDistance(remainingDistance, v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)} مانده"
         else -> null
     }
     Card(
@@ -1267,8 +1303,8 @@ private fun ReminderCard(r: Reminder, s: ReminderStatus, name: String, v: Vehicl
                 }, if (overdue) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer, if (overdue) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer)
             }
             Text(intervalText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (nextDueDate != null) Text("موعد ${Jalali.format(nextDueDate)}", style = MaterialTheme.typography.bodySmall, color = accent)
-            if (nextDueOdometer != null) Text("موعد در ${VehicleValueFormatter.formatDistance(nextDueOdometer, v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (nextDueDate != null) Text("موعد: ${Jalali.format(nextDueDate)}", style = MaterialTheme.typography.bodySmall, color = accent)
+            if (nextDueOdometer != null) Text("موعد: ${VehicleValueFormatter.formatDistance(nextDueOdometer, v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             remaining?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = accent, fontWeight = FontWeight.SemiBold) }
             if (dueSoon && remainingDistance != null && intervalDistance != null) {
                 val progress = (remainingDistance.value.toFloat() / intervalDistance.value.toFloat()).coerceIn(0f, 1f)
@@ -1290,7 +1326,7 @@ private fun SettingsScreen(state: ShellState, vm: AppViewModel, modifier: Modifi
     val themeMode by vm.themeMode.collectAsState()
     ScreenHeader("تنظیمات", modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { SettingsRow("خودروی فعال", state.vehicles.firstOrNull { it.id == state.activeVehicleId }?.currency ?: "بدون خودرو") }
+            item { SettingsRow("خودروی فعال", state.vehicles.firstOrNull { it.id == state.activeVehicleId }?.name ?: "بدون خودرو", onVehicles) }
             item { SettingsRow("خودروها", "مدیریت گاراژ", onVehicles) }
             item {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -1309,9 +1345,9 @@ private fun SettingsScreen(state: ShellState, vm: AppViewModel, modifier: Modifi
                     }
                 }
             }
-            item { SettingsRow("انواع رکورد", "مدیریت انواع سرویس، تعمیر، ارتقاء و سایر", onTypes) }
-            item { SettingsRow("پشتیبان و مهاجرت", "JSON • CSV • درایوو • فیولیو", onData) }
-            item { SettingsRow("حریم خصوصی", "اولویت آفلاین • بدون ردیابی") }
+            item { SettingsRow("انواع سرویس", "مدیریت انواع سرویس، تعمیر، ارتقا و سایر", onTypes) }
+            item { SettingsRow("پشتیبان و انتقال داده", "JSON • CSV • درایوو • فیولیو", onData) }
+            item { SettingsRow("حریم خصوصی", "کاملاً آفلاین • بدون ردیابی • داده‌ها روی همین دستگاه") }
         }
     }
 }
@@ -1322,7 +1358,7 @@ private fun RecordTypesScreen(vm: AppViewModel, modifier: Modifier) {
     var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(RecordCategory.SERVICE) }
-    ScreenHeader("انواع رکورد", modifier, actions = {
+    ScreenHeader("انواع سرویس", modifier, actions = {
         TextButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن نوع"); Spacer(Modifier.width(4.dp)); Text("افزودن") }
     }) {
         LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1358,8 +1394,10 @@ private fun StatisticsScreen(state: ShellState, vm: AppViewModel, modifier: Modi
     val v = state.vehicles.firstOrNull { it.id == state.activeVehicleId }
     val entries = if (v == null) emptyList() else vm.fuelEntries(v.id).collectAsState(initial = emptyList()).value
     val expenses = if (v == null) emptyList() else vm.expenseRecords(v.id).collectAsState(initial = emptyList()).value
+    val locale = Locale.getDefault()
     var period by remember { mutableIntStateOf(1) }
     val months = listOf(3, 6, 12, 24)
+    val periodLabels = listOf("۳ ماه", "۶ ماه", "۱ سال", "۲ سال")
     val monthCount = months[period]
     val firstMonth = YearMonth.now().minusMonths(monthCount.toLong() - 1)
     val daysInPeriod = ChronoUnit.DAYS.between(firstMonth.atDay(1), YearMonth.now().atEndOfMonth()) + 1
@@ -1368,64 +1406,82 @@ private fun StatisticsScreen(state: ShellState, vm: AppViewModel, modifier: Modi
     val result = FuelStats.of(filteredEntries, Clock.systemUTC(), firstMonth, YearMonth.now())
     val stats = result as? FuelStatsResult.Stats
 
-    val currency = v?.currency ?: "USD"
+    val currency = v?.currency ?: "IRT"
+    val distanceUnit = v?.distanceUnit ?: DistanceUnit.KILOMETRES
+    val volumeUnit = v?.volumeUnit ?: VolumeUnit.LITRES
     val fuelCostMinor = stats?.totalCost?.minor ?: 0L
     val expenseLineItems = filteredExpenses.flatMap { it.lineItems }
     val expenseCostMinor = expenseLineItems.sumOf { it.cost.minor }
 
     val odoReadings = (filteredEntries.map { it.odometer.value } + filteredExpenses.map { it.odometer.value })
-    val kmDriven = if (odoReadings.size >= 2) (odoReadings.maxOrNull()!! - odoReadings.minOrNull()!!) / 1000.0 else 0.0
+    val drivenMetres = if (odoReadings.size >= 2) odoReadings.max() - odoReadings.min() else 0L
 
     val totalCostMinor = fuelCostMinor + expenseCostMinor
-    fun byDay(minor: Long): String = if (daysInPeriod > 0) "${currency} ${formatMoney((minor / daysInPeriod).toLong().coerceAtLeast(0), currency)}/day" else "—"
-    fun byKm(minor: Long): String = if (kmDriven > 0) "${currency} ${formatMoney((minor / kmDriven).toLong().coerceAtLeast(0), currency)}/km" else "—"
+    fun money(minor: Long): String = formatMoney(minor, currency)
+    fun byDay(minor: Long): String = if (daysInPeriod > 0) money((minor / daysInPeriod).coerceAtLeast(0)) else "—"
+    fun byKm(minor: Long): String = if (drivenMetres > 0L) {
+        val perKm = BigDecimal(minor).multiply(BigDecimal(1000)).divide(BigDecimal(drivenMetres), 0, java.math.RoundingMode.HALF_EVEN).toLong()
+        money(perKm.coerceAtLeast(0))
+    } else "—"
 
     val expenseByCategory = filteredExpenses.groupBy { it.category }
         .mapValues { (_, recs) -> recs.flatMap { it.lineItems }.sumOf { it.cost.minor } }
 
-    ScreenHeader(if (v == null) "آمار" else "${v.name} statistics", modifier) {
+    fun withCurrency(minor: Long): String = "${currency} ${money(minor)}"
+    val perDistanceTitle: String = "هزینه هر ${distanceLabel(distanceUnit)}"
+    val filledEntries = filteredEntries.filter { it.volume != null }
+    val averageFillMl = if (filledEntries.isEmpty()) null else filledEntries.sumOf { it.volume?.value ?: 0L } / filledEntries.size
+
+    ScreenHeader(if (v == null) "آمار" else "آمار ${v.name}", modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("3M", "6M", "1Y", "2Y").forEachIndexed { i, label -> FilterChip(period == i, { period = i }, label = { Text(label) }) }
+                    periodLabels.forEachIndexed { i, label -> FilterChip(period == i, { period = i }, label = { Text(label) }) }
                 }
             }
 
             item { SectionCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("هزینه کل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("${currency} ${formatMoney(totalCostMinor, currency)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(withCurrency(totalCostMinor), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("سوخت + هزینه‌ها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("روزانه: ${byDay(totalCostMinor)}", style = MaterialTheme.typography.bodySmall)
-                    Text("کیلومتر: ${byKm(totalCostMinor)}", style = MaterialTheme.typography.bodySmall)
+                    Text("هزینه روزانه: ${byDay(totalCostMinor)}", style = MaterialTheme.typography.bodySmall)
+                    Text("$perDistanceTitle: ${byKm(totalCostMinor)}", style = MaterialTheme.typography.bodySmall)
                 }
             } }
 
             item { SectionCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("سوخت‌گیری", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("هزینه: ${currency} ${formatMoney(fuelCostMinor, currency)}", style = MaterialTheme.typography.bodyMedium)
-                    Text("روزانه: ${byDay(fuelCostMinor)} • کیلومتر: ${byKm(fuelCostMinor)}", style = MaterialTheme.typography.bodySmall)
-                    stats?.totalVolume?.let { Text("حجم: ${(it.value.toDouble() / 1000.0)} لیتر", style = MaterialTheme.typography.bodyMedium) }
-                    if (!filteredEntries.isEmpty()) {
-                        val avgFill = (filteredEntries.sumOf { it.volume?.value ?: 0L }.toDouble() / 1000.0) / filteredEntries.size
-                        Text("میانگین کلی: ${"%.2f".format(avgFill)} L / fill", style = MaterialTheme.typography.bodySmall)
+                    Text("هزینه: ${withCurrency(fuelCostMinor)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("هزینه روزانه: ${byDay(fuelCostMinor)} • $perDistanceTitle: ${byKm(fuelCostMinor)}", style = MaterialTheme.typography.bodySmall)
+                    stats?.totalVolume?.takeIf { it.value > 0L }?.let {
+                        Text("حجم کل: ${VehicleValueFormatter.formatVolume(it, volumeUnit, locale)} ${volumeSymbol(volumeUnit)}", style = MaterialTheme.typography.bodyMedium)
                     }
-                    stats?.averageMlPer100Km?.let { Text("مصرف سوخت: ${Economy.kmPerLitre(it, 2)} کیلومتر/لیتر", style = MaterialTheme.typography.bodyMedium) }
+                    averageFillMl?.let {
+                        Text("میانگین هر بار سوخت‌گیری: ${VehicleValueFormatter.formatVolume(Millilitres(it), volumeUnit, locale)} ${volumeSymbol(volumeUnit)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (drivenMetres > 0L) {
+                        Text("مسافت طی‌شده: ${VehicleValueFormatter.formatDistance(Metres(drivenMetres), distanceUnit, locale)} ${distanceSymbol(distanceUnit)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    stats?.averageMlPer100Km?.let {
+                        val kmPerL = VehicleValueFormatter.formatDecimal(Economy.kmPerLitre(it, 2), 2)
+                        Text("مصرف سوخت: $kmPerL کیلومتر بر لیتر", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             } }
 
             item { SectionCard {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("هزینه‌ها", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("هزینه: ${currency} ${formatMoney(expenseCostMinor, currency)}", style = MaterialTheme.typography.bodyMedium)
-                    Text("روزانه: ${byDay(expenseCostMinor)} • کیلومتر: ${byKm(expenseCostMinor)}", style = MaterialTheme.typography.bodySmall)
+                    Text("هزینه: ${withCurrency(expenseCostMinor)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("هزینه روزانه: ${byDay(expenseCostMinor)} • $perDistanceTitle: ${byKm(expenseCostMinor)}", style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     listOf(RecordCategory.SERVICE, RecordCategory.REPAIR, RecordCategory.UPGRADE, RecordCategory.OTHER).forEach { cat ->
                         val minor = expenseByCategory[cat] ?: 0L
                         if (minor > 0L) {
                             Text(categoryLabel(cat), style = MaterialTheme.typography.titleSmall)
-                            Text("${currency} ${formatMoney(minor, currency)} — day ${byDay(minor)} — km ${byKm(minor)}", style = MaterialTheme.typography.bodySmall)
+                            Text("${withCurrency(minor)} • روزانه ${byDay(minor)} • $perDistanceTitle ${byKm(minor)}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -1473,7 +1529,13 @@ private fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
             item { OutlinedButton(onClick = { expensesCsv.launch("openodo-expenses.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV هزینه") } }
             item { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth()) { Text("وارد کردن CSV درایوو / فیولیو") } }
             preview?.let { p ->
-                item { ChartCard("پیش‌نمایش واردات", "${p.domain.fuelEntries.size} fuel • ${p.domain.expenseRecords.size} expenses • ${p.report.count { it.level.toString().contains("WARN") }} warnings • ${p.report.count { it.level.toString().contains("SKIP") }} skipped") }
+                item {
+                    val fuelCount = faDigits(p.domain.fuelEntries.size.toLong())
+                    val expenseCount = faDigits(p.domain.expenseRecords.size.toLong())
+                    val warnCount = faDigits(p.report.count { it.level.toString().contains("WARN") }.toLong())
+                    val skipCount = faDigits(p.report.count { it.level.toString().contains("SKIP") }.toLong())
+                    ChartCard("پیش‌نمایش واردات", "$fuelCount سوخت • $expenseCount هزینه • $warnCount هشدار • $skipCount ردشده")
+                }
                 if (p.domain.recordTypes.isNotEmpty()) {
                     item {
                         Text("اتصال نوع هزینه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1504,7 +1566,7 @@ private fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
                         }
                     }
                 }
-                if (p.report.isNotEmpty()) item { ChartCard("جزئیات گزارش", p.report.take(8).joinToString("\n") { "Row ${it.row}: ${it.code}" }) }
+                if (p.report.isNotEmpty()) item { ChartCard("جزئیات گزارش", p.report.take(8).joinToString("\n") { "سطر ${faDigits(it.row.toLong())}: ${it.code}" }) }
                 item { Button(onClick = { vm.applyImport(p); preview = null; message = "واردات اعمال شد" }, Modifier.fillMaxWidth()) { Text("اعمال واردات") } }
             }
             item { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
@@ -1557,7 +1619,7 @@ private fun energyLabel(u: EnergyUnit) = when (u) {
 private fun categoryLabel(c: RecordCategory) = when (c) {
     RecordCategory.SERVICE -> "سرویس"
     RecordCategory.REPAIR -> "تعمیر"
-    RecordCategory.UPGRADE -> "ارتقاء"
+    RecordCategory.UPGRADE -> "ارتقا"
     RecordCategory.OTHER -> "سایر"
 }
 
@@ -1568,7 +1630,8 @@ private fun categoryIcon(c: RecordCategory): ImageVector = when (c) {
     RecordCategory.OTHER -> Icons.Outlined.MoreHoriz
 }
 
-private fun formatMoney(minor: Long, currency: String): String {
-    val digits = CurrencyMinorDigits.of(currency)
-    return java.math.BigDecimal(minor).movePointLeft(digits).setScale(digits).toPlainString()
-}
+private fun faDigits(value: Long): String =
+    VehicleValueFormatter.formatDecimal(BigDecimal(value), 0)
+
+private fun formatMoney(minor: Long, currency: String): String =
+    VehicleValueFormatter.formatMoney(Money(minor, currency))
