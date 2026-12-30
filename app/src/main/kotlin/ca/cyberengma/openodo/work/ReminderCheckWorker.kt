@@ -28,6 +28,7 @@ import ca.cyberengma.openodo.data.RecordTypeRepository
 import ca.cyberengma.openodo.data.ReminderRepository
 import ca.cyberengma.openodo.data.VehicleRepository
 import ca.cyberengma.openodo.ui.VehicleValueFormatter
+import ca.cyberengma.openodo.ui.util.Jalali
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -84,7 +85,8 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
         val overdue = status.state == ReminderState.OVERDUE
         val parts = mutableListOf<String>()
         status.remainingDays?.let { days ->
-            parts += if (days < 0) "${-days} روز تأخیر" else "$days روز مانده"
+            val count = Jalali.toPersianDigits((if (days < 0) -days else days).toString())
+            parts += if (days < 0) "$count روز تأخیر" else "$count روز مانده"
         }
         status.remainingDistance?.let { distance ->
             val formatted = VehicleValueFormatter.formatDistance(distance, vehicle.distanceUnit, Locale.getDefault())
@@ -115,7 +117,7 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
 
     private fun ensureChannel(manager: NotificationManager) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "یادآورهای سرویس", NotificationManager.IMPORTANCE_DEFAULT)
+            val channel = NotificationChannel(CHANNEL_ID, "یادآورهای سرویس", NotificationManager.IMPORTANCE_HIGH)
             manager.createNotificationChannel(channel)
         }
     }

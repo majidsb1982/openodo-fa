@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,6 +50,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import ca.cyberengma.openodo.core.fuel.FuelStats
 import ca.cyberengma.openodo.core.fuel.FuelStatsResult
 import ca.cyberengma.openodo.core.fuel.Economy
@@ -430,7 +438,11 @@ private fun CurrencyField(currency: String, onSelect: (String) -> Unit) {
                 )
             }
         }
-        Box(Modifier.matchParentSize().clickable { expanded = true })
+        Box(
+            Modifier.matchParentSize()
+                .semantics { contentDescription = "واحد پول: $currentLabel" }
+                .clickable(onClickLabel = "باز کردن", role = Role.Button) { expanded = true },
+        )
     }
 }
 
@@ -831,6 +843,7 @@ private fun DateField(
     allowClear: Boolean = false,
 ) {
     var showPicker by remember { mutableStateOf(false) }
+    val description = if (value != null) "$label: ${Jalali.format(value)}" else "$label: انتخاب نشده"
     Box(modifier) {
         TextField(
             value = value?.let { Jalali.format(it) }.orEmpty(),
@@ -841,7 +854,11 @@ private fun DateField(
             trailingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
             singleLine = true,
         )
-        Box(Modifier.matchParentSize().clickable { showPicker = true })
+        Box(
+            Modifier.matchParentSize()
+                .semantics { contentDescription = description }
+                .clickable(onClickLabel = "باز کردن", role = Role.Button) { showPicker = true },
+        )
     }
     if (showPicker) {
         JalaliDatePickerDialog(
@@ -895,7 +912,12 @@ private fun SuggestionField(
                     onClick = { draft = ""; adding = true; expanded = false },
                 )
             }
-            Box(Modifier.matchParentSize().clickable { expanded = true })
+            val description = "$label: ${value.ifBlank { placeholder }}"
+            Box(
+                Modifier.matchParentSize()
+                    .semantics { contentDescription = description }
+                    .clickable(onClickLabel = "باز کردن", role = Role.Button) { expanded = true },
+            )
         }
         if (adding) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -919,11 +941,11 @@ private fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, ca
     val labelSuggestions = remember(existingFuels) { existingFuels.map { it.fuelLabel.trim() }.filter { it.isNotEmpty() }.distinct().sortedBy { it.lowercase() } }
     var kind by remember(initial) { mutableStateOf(initial?.kind ?: if (v.fuelType == FuelType.ELECTRIC) FuelKind.ELECTRIC else FuelKind.LIQUID) }
     var date by remember(initial) { mutableStateOf(initial?.date ?: LocalDate.now()) }
-    var amount by remember(initial, v.volumeUnit, v.energyUnit) { mutableStateOf(if (initial?.kind == FuelKind.ELECTRIC) initial.energy?.let { VehicleValueFormatter.formatEnergy(it, v.energyUnit, locale) } ?: "" else initial?.volume?.let { VehicleValueFormatter.formatVolume(it, v.volumeUnit, locale) } ?: "") }
-    var unitPrice by remember(initial) { mutableStateOf(initial?.unitPrice?.let { VehicleValueFormatter.formatUnitPrice(it, locale) } ?: "") }
-    var cost by remember(initial) { mutableStateOf(initial?.totalCost?.let { VehicleValueFormatter.formatMoney(it, locale) } ?: "") }
+    var amount by remember(initial, v.volumeUnit, v.energyUnit) { mutableStateOf(if (initial?.kind == FuelKind.ELECTRIC) initial.energy?.let { VehicleValueFormatter.formatEnergyInput(it, v.energyUnit) } ?: "" else initial?.volume?.let { VehicleValueFormatter.formatVolumeInput(it, v.volumeUnit) } ?: "") }
+    var unitPrice by remember(initial) { mutableStateOf(initial?.unitPrice?.let { VehicleValueFormatter.formatUnitPriceInput(it) } ?: "") }
+    var cost by remember(initial) { mutableStateOf(initial?.totalCost?.let { VehicleValueFormatter.formatMoneyInput(it) } ?: "") }
     var priceIsSource by remember { mutableStateOf(true) }
-    var odo by remember(initial, v.distanceUnit) { mutableStateOf(initial?.odometer?.let { VehicleValueFormatter.formatDistance(it, v.distanceUnit, locale) } ?: "") }
+    var odo by remember(initial, v.distanceUnit) { mutableStateOf(initial?.odometer?.let { VehicleValueFormatter.formatDistanceInput(it, v.distanceUnit) } ?: "") }
     var label by remember(initial) { mutableStateOf(initial?.fuelLabel ?: "") }
     var station by remember(initial) { mutableStateOf(initial?.stationName ?: "") }
     var notes by remember(initial) { mutableStateOf(initial?.notes ?: "") }
@@ -931,8 +953,8 @@ private fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, ca
     var missed by remember(initial) { mutableStateOf(initial?.missedPreviousFillUp ?: false) }
     var receipt by remember(initial) { mutableStateOf(initial?.receiptFileName) }
     var error by remember { mutableStateOf<String?>(null) }
-    val initialAmount = if (initial?.kind == FuelKind.ELECTRIC) initial.energy?.let { VehicleValueFormatter.formatEnergy(it, v.energyUnit, locale) } ?: "" else initial?.volume?.let { VehicleValueFormatter.formatVolume(it, v.volumeUnit, locale) } ?: ""
-    val dirty = kind != (initial?.kind ?: FuelKind.LIQUID) || date != (initial?.date ?: LocalDate.now()) || amount != initialAmount || unitPrice != (initial?.unitPrice?.let { VehicleValueFormatter.formatUnitPrice(it, locale) } ?: "") || cost != (initial?.totalCost?.let { VehicleValueFormatter.formatMoney(it, locale) } ?: "") || odo != (initial?.odometer?.let { VehicleValueFormatter.formatDistance(it, v.distanceUnit, locale) } ?: "") || label != (initial?.fuelLabel ?: "") || station != (initial?.stationName ?: "") || notes != (initial?.notes ?: "") || full != (initial?.fullTank ?: true) || missed != (initial?.missedPreviousFillUp ?: false) || receipt != initial?.receiptFileName
+    val initialAmount = if (initial?.kind == FuelKind.ELECTRIC) initial.energy?.let { VehicleValueFormatter.formatEnergyInput(it, v.energyUnit) } ?: "" else initial?.volume?.let { VehicleValueFormatter.formatVolumeInput(it, v.volumeUnit) } ?: ""
+    val dirty = kind != (initial?.kind ?: FuelKind.LIQUID) || date != (initial?.date ?: LocalDate.now()) || amount != initialAmount || unitPrice != (initial?.unitPrice?.let { VehicleValueFormatter.formatUnitPriceInput(it) } ?: "") || cost != (initial?.totalCost?.let { VehicleValueFormatter.formatMoneyInput(it) } ?: "") || odo != (initial?.odometer?.let { VehicleValueFormatter.formatDistanceInput(it, v.distanceUnit) } ?: "") || label != (initial?.fuelLabel ?: "") || station != (initial?.stationName ?: "") || notes != (initial?.notes ?: "") || full != (initial?.fullTank ?: true) || missed != (initial?.missedPreviousFillUp ?: false) || receipt != initial?.receiptFileName
     fun recomputeDerived() {
         val amountDecimal = VehicleValueFormatter.parseDecimal(amount, locale) ?: return
         if (priceIsSource) {
@@ -961,7 +983,7 @@ private fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, ca
         val candidate = if (parsedOdometer != null && parsedMoney != null && (parsedVolume != null || parsedEnergy != null)) FuelEntry(id = initial?.id ?: 0, vehicleId = v.id, date = date, odometer = parsedOdometer, kind = kind, volume = parsedVolume, energy = parsedEnergy, unitPrice = unitPrice.takeIf { it.isNotBlank() }?.let { VehicleValueFormatter.parseUnitPrice(it, v.currency, locale) }, totalCost = parsedMoney, fuelLabel = label.ifBlank { if (kind == FuelKind.LIQUID) "سوخت" else "شارژ" }, fullTank = full, missedPreviousFillUp = missed, stationName = station.ifBlank { null }, receiptFileName = receipt, notes = notes.ifBlank { null }, createdAt = initial?.createdAt ?: System.currentTimeMillis(), updatedAt = System.currentTimeMillis()) else null
         when (val validation = candidate?.let { Validators.fuelEntry(it, Clock.systemDefaultZone()) }) {
             null -> error = "تاریخ، مسافت، مقدار، هزینه و در صورت نیاز قیمت واحد را درست وارد کنید"
-            is ValidationResult.Error -> error = validation.message
+            is ValidationResult.Error -> error = validationErrorText(validation)
             else -> save(candidate)
         }
     }
@@ -994,8 +1016,8 @@ private fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, ca
                     TextField(cost, { cost = it; priceIsSource = false; recomputeDerived() }, Modifier.fillMaxWidth(), label = { Text("هزینه کل (${v.currency})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     Text("مقدار و یکی از قیمت واحد یا هزینه کل را وارد کنید — دیگری خودکار پر می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(full, { full = it }); Text(if (kind == FuelKind.LIQUID) "باک کامل" else "شارژ کامل") }
-                        Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(missed, { missed = it }); Text("سوخت‌گیری از دست‌رفته") }
+                        Row(Modifier.toggleable(value = full, role = Role.Checkbox, onValueChange = { full = it }), verticalAlignment = Alignment.CenterVertically) { Checkbox(full, null); Text(if (kind == FuelKind.LIQUID) "باک کامل" else "شارژ کامل") }
+                        Row(Modifier.toggleable(value = missed, role = Role.Checkbox, onValueChange = { missed = it }), verticalAlignment = Alignment.CenterVertically) { Checkbox(missed, null); Text("سوخت‌گیری از دست‌رفته") }
                     }
                 }
             }
@@ -1022,10 +1044,10 @@ private fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> U
     val locale = Locale.getDefault()
     var date by remember(initial) { mutableStateOf(initial?.date ?: LocalDate.now()) }
     var description by remember(initial) { mutableStateOf(initial?.description ?: "") }
-    var odo by remember(initial, v.distanceUnit) { mutableStateOf(initial?.odometer?.let { VehicleValueFormatter.formatDistance(it, v.distanceUnit, locale) } ?: "") }
+    var odo by remember(initial, v.distanceUnit) { mutableStateOf(initial?.odometer?.let { VehicleValueFormatter.formatDistanceInput(it, v.distanceUnit) } ?: "") }
     val types = vm.recordTypes().collectAsState(initial = emptyList()).value
     var category by remember(initial) { mutableStateOf(initial?.category ?: RecordCategory.SERVICE) }
-    var lineCosts by remember(initial) { mutableStateOf<Map<Long, String>>(initial?.lineItems?.associate { it.typeId to VehicleValueFormatter.formatMoney(it.cost, locale) } ?: emptyMap()) }
+    var lineCosts by remember(initial) { mutableStateOf<Map<Long, String>>(initial?.lineItems?.associate { it.typeId to VehicleValueFormatter.formatMoneyInput(it.cost) } ?: emptyMap()) }
     var performedBy by remember(initial) { mutableStateOf(initial?.performedBy ?: PerformedBy.SELF) }
     var shop by remember(initial) { mutableStateOf(initial?.shopName ?: "") }
     var warranty by remember(initial) { mutableStateOf(initial?.warrantyUntil) }
@@ -1033,7 +1055,7 @@ private fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> U
     var notes by remember(initial) { mutableStateOf(initial?.notes ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     val categoryTypes = types.filter { it.category == category }
-    val dirty = date != (initial?.date ?: LocalDate.now()) || description != (initial?.description ?: "") || odo != (initial?.odometer?.let { VehicleValueFormatter.formatDistance(it, v.distanceUnit, locale) } ?: "") || category != (initial?.category ?: RecordCategory.SERVICE) || lineCosts != (initial?.lineItems?.associate { it.typeId to VehicleValueFormatter.formatMoney(it.cost, locale) } ?: emptyMap<Long, String>()) || performedBy != (initial?.performedBy ?: PerformedBy.SELF) || shop != (initial?.shopName ?: "") || warranty != initial?.warrantyUntil || receipt != initial?.receiptFileName || notes != (initial?.notes ?: "")
+    val dirty = date != (initial?.date ?: LocalDate.now()) || description != (initial?.description ?: "") || odo != (initial?.odometer?.let { VehicleValueFormatter.formatDistanceInput(it, v.distanceUnit) } ?: "") || category != (initial?.category ?: RecordCategory.SERVICE) || lineCosts != (initial?.lineItems?.associate { it.typeId to VehicleValueFormatter.formatMoneyInput(it.cost) } ?: emptyMap<Long, String>()) || performedBy != (initial?.performedBy ?: PerformedBy.SELF) || shop != (initial?.shopName ?: "") || warranty != initial?.warrantyUntil || receipt != initial?.receiptFileName || notes != (initial?.notes ?: "")
     val requestCancel = rememberDiscardRequest(dirty, cancel)
     val receiptPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -1049,7 +1071,7 @@ private fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> U
         val candidate = if (lineItems.isNotEmpty() && parsedOdometer != null) ExpenseRecord(id = initial?.id ?: 0, vehicleId = v.id, category = category, date = date, odometer = parsedOdometer, description = description.ifBlank { null }, performedBy = performedBy, shopName = shop.ifBlank { null }, warrantyUntil = warranty, receiptFileName = receipt, notes = notes.ifBlank { null }, lineItems = lineItems, createdAt = initial?.createdAt ?: System.currentTimeMillis(), updatedAt = System.currentTimeMillis()) else null
         when (val validation = candidate?.let(Validators::expenseRecord)) {
             null -> error = "حداقل یک سرویس انتخاب کنید و هزینه، کیلومتر و تاریخ را وارد کنید"
-            is ValidationResult.Error -> error = validation.message
+            is ValidationResult.Error -> error = validationErrorText(validation)
             else -> save(candidate)
         }
     }
@@ -1126,6 +1148,7 @@ private fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> U
 private fun RecordTypeDropdown(types: List<RecordType>, selected: Long, onSelect: (Long) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val selectedName = types.firstOrNull { it.id == selected }?.name ?: "انتخاب نوع"
+    val description = "نوع سرویس: $selectedName"
     Box {
         TextField(
             value = selectedName,
@@ -1140,7 +1163,11 @@ private fun RecordTypeDropdown(types: List<RecordType>, selected: Long, onSelect
             types.forEach { t -> DropdownMenuItem(text = { Text(t.name) }, onClick = { onSelect(t.id); expanded = false }) }
         }
         // Invisible clickable overlay to open the menu
-        Box(Modifier.matchParentSize().clickable { expanded = true })
+        Box(
+            Modifier.matchParentSize()
+                .semantics { contentDescription = description }
+                .clickable(onClickLabel = "باز کردن", role = Role.Button) { expanded = true },
+        )
     }
 }
 
@@ -1152,14 +1179,22 @@ private fun RemindersScreen(state: ShellState, vm: AppViewModel, modifier: Modif
     var form by remember { mutableStateOf(open) }
     var editing by remember { mutableStateOf<Reminder?>(null) }
     val context = LocalContext.current
-    var notificationsGranted by remember {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-        )
+    fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    var notificationsGranted by remember { mutableStateOf(hasNotificationPermission()) }
+    var permissionRequested by remember { mutableStateOf(false) }
+    val lifecycleOwner = context as? LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) notificationsGranted = hasNotificationPermission()
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsGranted = granted
+        permissionRequested = true
     }
     LaunchedEffect(open) { if (open) { form = true; clear() } }
     if (v != null && (form || editing != null)) {
@@ -1185,8 +1220,24 @@ private fun RemindersScreen(state: ShellState, vm: AppViewModel, modifier: Modif
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                     ) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("اعلان‌ها را برای هشدار یادآورها فعال کنید.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("فعال‌سازی") }
+                            Text(
+                                if (permissionRequested) "اعلان‌ها خاموش است. آن‌ها را در تنظیمات برنامه روشن کنید." else "اعلان‌ها را برای هشدار یادآورها فعال کنید.",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = {
+                                if (permissionRequested) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }
+                                } else {
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }) { Text(if (permissionRequested) "تنظیمات" else "فعال‌سازی") }
                         }
                     }
                 }
@@ -1218,8 +1269,8 @@ private fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit,
     val types = vm.recordTypes().collectAsState(initial = emptyList()).value.filter { it.category == RecordCategory.SERVICE }
     var type by remember(initial?.id) { mutableStateOf(initial?.typeId ?: 0) }
     var typeInitialized by remember(initial?.id) { mutableStateOf(false) }
-    var months by remember(initial) { mutableStateOf(initial?.intervalMonths?.toString() ?: "") }
-    var distance by remember(initial, v.distanceUnit) { mutableStateOf(initial?.intervalDistance?.let { VehicleValueFormatter.formatDistance(it, v.distanceUnit, locale) } ?: "") }
+    var months by remember(initial) { mutableStateOf(initial?.intervalMonths?.let { faDigits(it.toLong()) } ?: "") }
+    var distance by remember(initial, v.distanceUnit) { mutableStateOf(initial?.intervalDistance?.let { VehicleValueFormatter.formatDistanceInput(it, v.distanceUnit) } ?: "") }
     var active by remember(initial) { mutableStateOf(initial?.active ?: true) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(types, initial?.id) {
@@ -1228,7 +1279,7 @@ private fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit,
             typeInitialized = true
         }
     }
-    val dirty = type != (initial?.typeId ?: 0) || months != (initial?.intervalMonths?.toString() ?: "") || distance != (initial?.intervalDistance?.let { VehicleValueFormatter.formatDistance(it, v.distanceUnit, locale) } ?: "") || active != (initial?.active ?: true)
+    val dirty = type != (initial?.typeId ?: 0) || months != (initial?.intervalMonths?.let { faDigits(it.toLong()) } ?: "") || distance != (initial?.intervalDistance?.let { VehicleValueFormatter.formatDistanceInput(it, v.distanceUnit) } ?: "") || active != (initial?.active ?: true)
     val requestCancel = rememberDiscardRequest(dirty, cancel)
 
     ScreenHeader(if (initial == null) "افزودن یادآور" else "ویرایش یادآور", modifier) {
@@ -1238,8 +1289,8 @@ private fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit,
             item { TextField(months, { months = it }, Modifier.fillMaxWidth(), label = { Text("فاصله ماهانه") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true) }
             item { TextField(distance, { distance = it }, Modifier.fillMaxWidth(), label = { Text("فاصله مسافت (${distanceLabel(v.distanceUnit)})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = active, onCheckedChange = { active = it })
+                Row(Modifier.toggleable(value = active, role = Role.Switch, onValueChange = { active = it }), verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = active, onCheckedChange = null)
                     Spacer(Modifier.width(8.dp))
                     Text("یادآور فعال")
                 }
@@ -1253,7 +1304,7 @@ private fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit,
                         val d = distance.takeIf { it.isNotBlank() }?.let { VehicleValueFormatter.parseDistance(it, v.distanceUnit, locale) }
                         val candidate = Reminder(id = initial?.id ?: 0, vehicleId = v.id, typeId = type, intervalDistance = d, intervalMonths = m, anchorDate = initial?.anchorDate, anchorOdometer = initial?.anchorOdometer, active = active)
                         when (val validation = Validators.reminder(candidate)) {
-                            is ValidationResult.Error -> error = validation.message
+                            is ValidationResult.Error -> error = validationErrorText(validation)
                             else -> if (type == 0L) error = "نوع سرویس را انتخاب کنید" else save(candidate)
                         }
                     }, Modifier.weight(1f)) { Text("ذخیره") }
@@ -1414,15 +1465,12 @@ private fun StatisticsScreen(state: ShellState, vm: AppViewModel, modifier: Modi
     val expenseCostMinor = expenseLineItems.sumOf { it.cost.minor }
 
     val odoReadings = (filteredEntries.map { it.odometer.value } + filteredExpenses.map { it.odometer.value })
-    val drivenMetres = if (odoReadings.size >= 2) odoReadings.max() - odoReadings.min() else 0L
+    val drivenMetres = StatisticsMath.drivenMetres(odoReadings)
 
     val totalCostMinor = fuelCostMinor + expenseCostMinor
     fun money(minor: Long): String = formatMoney(minor, currency)
-    fun byDay(minor: Long): String = if (daysInPeriod > 0) money((minor / daysInPeriod).coerceAtLeast(0)) else "—"
-    fun byKm(minor: Long): String = if (drivenMetres > 0L) {
-        val perKm = BigDecimal(minor).multiply(BigDecimal(1000)).divide(BigDecimal(drivenMetres), 0, java.math.RoundingMode.HALF_EVEN).toLong()
-        money(perKm.coerceAtLeast(0))
-    } else "—"
+    fun byDay(minor: Long): String = StatisticsMath.costPerDay(minor, daysInPeriod)?.let(::money) ?: "—"
+    fun byKm(minor: Long): String = StatisticsMath.perDistance(minor, drivenMetres)?.let(::money) ?: "—"
 
     val expenseByCategory = filteredExpenses.groupBy { it.category }
         .mapValues { (_, recs) -> recs.flatMap { it.lineItems }.sumOf { it.cost.minor } }
@@ -1430,7 +1478,7 @@ private fun StatisticsScreen(state: ShellState, vm: AppViewModel, modifier: Modi
     fun withCurrency(minor: Long): String = "${currency} ${money(minor)}"
     val perDistanceTitle: String = "هزینه هر ${distanceLabel(distanceUnit)}"
     val filledEntries = filteredEntries.filter { it.volume != null }
-    val averageFillMl = if (filledEntries.isEmpty()) null else filledEntries.sumOf { it.volume?.value ?: 0L } / filledEntries.size
+    val averageFillMl = StatisticsMath.averageFillMl(filledEntries.map { it.volume?.value ?: 0L })
 
     ScreenHeader(if (v == null) "آمار" else "آمار ${v.name}", modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1566,7 +1614,7 @@ private fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
                         }
                     }
                 }
-                if (p.report.isNotEmpty()) item { ChartCard("جزئیات گزارش", p.report.take(8).joinToString("\n") { "سطر ${faDigits(it.row.toLong())}: ${it.code}" }) }
+                if (p.report.isNotEmpty()) item { ChartCard("جزئیات گزارش", p.report.take(8).joinToString("\n") { "سطر ${faDigits(it.row.toLong())}: ${importCodeText(it.code)}" }) }
                 item { Button(onClick = { vm.applyImport(p); preview = null; message = "واردات اعمال شد" }, Modifier.fillMaxWidth()) { Text("اعمال واردات") } }
             }
             item { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }

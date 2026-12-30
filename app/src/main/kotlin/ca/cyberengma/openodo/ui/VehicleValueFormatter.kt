@@ -47,6 +47,10 @@ object VehicleValueFormatter {
     fun formatDistance(value: Metres, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =
         formatDecimal(value.to(unit), 3)
 
+    /** Same as [formatDistance] but without thousands grouping, for editable fields. */
+    fun formatDistanceInput(value: Metres, unit: DistanceUnit): String =
+        formatDecimal(value.to(unit), 3, grouping = false)
+
     fun parseVolume(text: String, unit: VolumeUnit, locale: Locale = Locale.getDefault()): Millilitres? =
         parseDecimal(text, locale)?.let { amount ->
             when (unit) {
@@ -60,6 +64,10 @@ object VehicleValueFormatter {
     fun formatVolume(value: Millilitres, unit: VolumeUnit, locale: Locale = Locale.getDefault()): String =
         formatDecimal(value.to(unit), 3)
 
+    /** Same as [formatVolume] but without thousands grouping, for editable fields. */
+    fun formatVolumeInput(value: Millilitres, unit: VolumeUnit): String =
+        formatDecimal(value.to(unit), 3, grouping = false)
+
     fun parseEnergy(text: String, unit: EnergyUnit, locale: Locale = Locale.getDefault()): WattHours? =
         parseDecimal(text, locale)?.let { amount ->
             when (unit) {
@@ -70,6 +78,10 @@ object VehicleValueFormatter {
 
     fun formatEnergy(value: WattHours, unit: EnergyUnit, locale: Locale = Locale.getDefault()): String =
         formatDecimal(value.to(unit), 3)
+
+    /** Same as [formatEnergy] but without thousands grouping, for editable fields. */
+    fun formatEnergyInput(value: WattHours, unit: EnergyUnit): String =
+        formatDecimal(value.to(unit), 3, grouping = false)
 
     fun parseMoney(text: String, currency: String, locale: Locale = Locale.getDefault()): Money? {
         val digits = CurrencyMinorDigits.of(currency)
@@ -86,6 +98,12 @@ object VehicleValueFormatter {
         return formatDecimal(BigDecimal(value.minor).movePointLeft(digits), digits, digits)
     }
 
+    /** Same as [formatMoney] but without thousands grouping, for editable fields. */
+    fun formatMoneyInput(value: Money): String {
+        val digits = CurrencyMinorDigits.of(value.currency)
+        return formatDecimal(BigDecimal(value.minor).movePointLeft(digits), digits, digits, grouping = false)
+    }
+
     fun parseUnitPrice(text: String, currency: String, locale: Locale = Locale.getDefault()): UnitPrice? {
         val milli = parseDecimal(text, locale)
             ?.movePointRight(3)
@@ -98,10 +116,15 @@ object VehicleValueFormatter {
     fun formatUnitPrice(value: UnitPrice, locale: Locale = Locale.getDefault()): String =
         formatDecimal(BigDecimal(value.milli).movePointLeft(3), 3)
 
+    /** Same as [formatUnitPrice] but without thousands grouping, for editable fields. */
+    fun formatUnitPriceInput(value: UnitPrice): String =
+        formatDecimal(BigDecimal(value.milli).movePointLeft(3), 3, grouping = false)
+
     fun formatDecimal(
         value: BigDecimal,
         maximumFractionDigits: Int,
         minimumFractionDigits: Int = 0,
+        grouping: Boolean = true,
     ): String {
         val scale = maxOf(maximumFractionDigits, minimumFractionDigits)
         val scaled = value.setScale(scale, RoundingMode.HALF_EVEN)
@@ -117,7 +140,7 @@ object VehicleValueFormatter {
         val grouped = buildString {
             val rev = intPart.reversed()
             for (i in rev.indices) {
-                if (i > 0 && i % 3 == 0 && prefs.thousandsSeparator.isNotEmpty()) {
+                if (grouping && i > 0 && i % 3 == 0 && prefs.thousandsSeparator.isNotEmpty()) {
                     append(prefs.thousandsSeparator)
                 }
                 append(rev[i])
