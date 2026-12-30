@@ -15,10 +15,16 @@ import java.time.format.DateTimeParseException
 
 private val drivvoDate = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
+private fun csvDelimiter(source: String): Char {
+    val firstLine = source.lineSequence().firstOrNull { it.isNotBlank() } ?: ""
+    return if (firstLine.count { it == ';' } > firstLine.count { it == ',' }) ';' else ','
+}
+
 object FuelioImporter {
     fun import(source: String): ImportResult {
-        val rows = Rfc4180.read(StringReader(source)).toList()
-        val vehicleRow = rows.getOrNull(2)?.takeIf { it.isNotEmpty() } ?: return ImportResult(PortabilityDomain(), listOf(ImportNote(1, ImportLevel.SKIP, "MISSING_VEHICLE", "vehicle section missing")))
+        val rows = Rfc4180.read(StringReader(source), csvDelimiter(source)).toList()
+        val vehicleHeaderIndex = rows.indexOfFirst { it.firstOrNull()?.trim()?.trim('"')?.equals("## Vehicle", ignoreCase = true) == true }
+        val vehicleRow = (if (vehicleHeaderIndex >= 0) rows.getOrNull(vehicleHeaderIndex + 1) else rows.getOrNull(2))?.takeIf { it.isNotEmpty() } ?: return ImportResult(PortabilityDomain(), listOf(ImportNote(1, ImportLevel.SKIP, "MISSING_VEHICLE", "vehicle section missing")))
         val vehicle = Vehicle(1, vehicleRow[0], vehicleRow.getOrElse(9) { "" }, vehicleRow.getOrElse(10) { "" }, vehicleRow.getOrElse(11) { "0" }.toIntOrNull() ?: 0, null, null, ca.cyberengma.openodo.core.units.DistanceUnit.KILOMETRES, ca.cyberengma.openodo.core.units.VolumeUnit.LITRES, ca.cyberengma.openodo.core.units.EnergyUnit.KILOWATT_HOURS, "USD", FuelType.FUEL, null, null, false, vehicleRow.getOrNull(1)?.ifBlank { null }, 0, 0)
         val entries = mutableListOf<FuelEntry>()
         val notes = mutableListOf<ImportNote>()
@@ -40,9 +46,9 @@ object FuelioImporter {
 
 object DrivvoImporter {
     fun import(source: String): ImportResult {
-        val rows = Rfc4180.read(StringReader(source)).toList()
+        val rows = Rfc4180.read(StringReader(source), csvDelimiter(source)).toList()
         val notes = mutableListOf<ImportNote>()
-        val vehicleHeader = rows.indexOfFirst { it.firstOrNull() == "Vehicle Name" && it.getOrNull(1) == "Active" }
+        val vehicleHeader = rows.indexOfFirst { it.firstOrNull()?.trim()?.equals("Vehicle Name", ignoreCase = true) == true && it.getOrNull(1)?.trim()?.equals("Active", ignoreCase = true) == true }
         val vehicleRow = if (vehicleHeader >= 0) rows.getOrNull(vehicleHeader + 1)?.takeIf { it.isNotEmpty() } else null
         val vehicle = vehicleRow?.let { Vehicle(1, it[0], it.getOrElse(3) { "" }, it.getOrElse(4) { "" }, it.getOrElse(6) { "0" }.toIntOrNull() ?: 0, null, null, ca.cyberengma.openodo.core.units.DistanceUnit.KILOMETRES, ca.cyberengma.openodo.core.units.VolumeUnit.LITRES, ca.cyberengma.openodo.core.units.EnergyUnit.KILOWATT_HOURS, "USD", FuelType.FUEL, null, null, it.getOrElse(1) { "Yes" } != "Yes", it.getOrNull(11)?.ifBlank { null }, 0, 0) }
 
@@ -58,16 +64,16 @@ object DrivvoImporter {
             line++
             if (row.isEmpty()) continue
             when {
-                row.firstOrNull() == "#Vehicle" -> section = "vehicle"
-                row.firstOrNull() == "#Refueling" -> { section = "refueling"; notes += ImportNote(line, ImportLevel.INFO, "DRIVVO_MISSED_DEFAULT_FALSE", "Drivvo has no missed-fill column; imported as false") }
-                row.firstOrNull() == "#Expense" -> section = "expense"
-                row.firstOrNull() == "#Service" -> section = "service"
-                row.firstOrNull() == "Vehicle Name" -> {
+                row.firstOrNull()?.trim()?.equals("#Vehicle", ignoreCase = true) == true -> section = "vehicle"
+                row.firstOrNull()?.trim()?.equals("#Refueling", ignoreCase = true) == true -> { section = "refueling"; notes += ImportNote(line, ImportLevel.INFO, "DRIVVO_MISSED_DEFAULT_FALSE", "Drivvo has no missed-fill column; imported as false") }
+                row.firstOrNull()?.trim()?.equals("#Expense", ignoreCase = true) == true -> section = "expense"
+                row.firstOrNull()?.trim()?.equals("#Service", ignoreCase = true) == true -> section = "service"
+                row.firstOrNull()?.trim()?.equals("Vehicle Name", ignoreCase = true) == true -> {
                     section = when {
-                        row.getOrNull(1) == "Active" -> "vehicle"
+                        row.getOrNull(1)?.trim()?.equals("Active", ignoreCase = true) == true -> "vehicle"
                         row.getOrNull(4)?.contains("expense", ignoreCase = true) == true -> "expense"
                         row.getOrNull(4)?.contains("service", ignoreCase = true) == true -> "service"
-                        row.getOrNull(1) == "Odometer (km)" -> "refueling"
+                        row.getOrNull(1)?.trim()?.equals("Odometer (km)", ignoreCase = true) == true -> "refueling"
                         else -> null
                     }
                 }

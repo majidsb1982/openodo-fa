@@ -132,6 +132,13 @@ fun OpenOdoApp(viewModel: AppViewModel) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     primary.forEach { item ->
                         NavigationBarItem(
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            ),
                             selected = currentRoute == item.route,
                             onClick = {
                                 if (item == Destination.DASHBOARD) navController.popBackStack(Destination.DASHBOARD.route, inclusive = false)

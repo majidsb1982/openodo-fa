@@ -60,20 +60,21 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("cannot open CSV")
                     val text = decodeCsv(bytes)
-                    if (text.contains("#Refueling")) vm.importDrivvo(text) else vm.importFuelio(text)
+                    val isDrivvo = text.lineSequence().any { it.trim().trim('"').startsWith("#Refueling", ignoreCase = true) }
+                    if (isDrivvo) vm.importDrivvo(text) else vm.importFuelio(text)
                 }
             }
             parsed.onSuccess { p ->
                 if (p.domain.vehicles.size != 1) {
                     preview = null
-                    message = "فایل CSV خودرو معتبر ندارد یا قالب آن پشتیبانی نمی‌شود"
+                    message = "فایل CSV خودرو معتبر ندارد یا قالب آن پشتیبانی نمی‌شود. فرمت‌های پشتیبانی‌شده: Drivvo یا Fuelio."
                 } else {
                     preview = p
                     message = "قبل از اعمال، واردات را بررسی کنید"
                 }
             }.onFailure {
                 preview = null
-                message = "فایل CSV خوانده نشد یا خراب است. فایل درایوو یا فیولیو را بررسی کنید"
+                message = "فایل CSV خوانده نشد یا خراب است. فایل Drivvo یا Fuelio (با جداکننده , یا ;) را بررسی کنید"
             }
         }
     }
@@ -86,6 +87,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
             item { OutlinedButton(onClick = { csv.launch("openodo-fuel.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV سوخت") } }
             item { OutlinedButton(onClick = { expensesCsv.launch("openodo-expenses.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV هزینه") } }
             item { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth()) { Text("وارد کردن CSV درایوو / فیولیو") } }
+            item { Text("فرمت‌های پشتیبانی‌شده: Drivvo (#Vehicle، #Refueling، #Expense، #Service) و Fuelio (## Vehicle، ## Log) با جداکننده , یا ;. خروجی CSV خود برنامه فقط برای مشاهده و صفحه‌گسترده است؛ بازگردانی کامل با پشتیبان JSON انجام می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             preview?.let { p ->
                 item {
                     val fuelCount = faDigits(p.domain.fuelEntries.size.toLong())
