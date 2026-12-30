@@ -179,11 +179,10 @@ class AppViewModel @Inject constructor(
     suspend fun importDrivvo(csv: String): ImportResult = DrivvoImporter.import(csv)
     suspend fun importFuelio(csv: String): ImportResult = FuelioImporter.import(csv)
 
-    fun applyImport(result: ImportResult) {
-        viewModelScope.launch {
-            val id = transactions.applyImport(result)
-            select(id)
-        }
+    suspend fun applyImport(result: ImportResult): Result<Long> = runCatching {
+        val id = transactions.applyImport(result)
+        select(id)
+        id
     }
 
     suspend fun restoreJson(source: String): Result<Unit> = runCatching {

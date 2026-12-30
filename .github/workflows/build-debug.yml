@@ -2,6 +2,7 @@ name: Build Debug APK
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches: [main, master]
 
@@ -29,13 +30,13 @@ jobs:
           set -eux
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager \
-            "platforms;android-37" \
+            "platforms;android-37.0" \
             "platforms;android-36" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "build-tools;36.0.0" \
-            "platform-tools" \
-            || true
+            "build-tools;37.0.0" \
+            "platform-tools"
           sdkmanager --list_installed | head -50
 
       - name: Make gradlew executable

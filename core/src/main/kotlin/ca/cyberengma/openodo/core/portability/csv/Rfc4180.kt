@@ -5,7 +5,7 @@ import java.io.Reader
 import java.io.Writer
 
 object Rfc4180 {
-    fun read(reader: Reader): Sequence<List<String>> = sequence {
+    fun read(reader: Reader, delimiter: Char = ','): Sequence<List<String>> = sequence {
         val field = StringBuilder()
         val row = mutableListOf<String>()
         var quoted = false
@@ -22,7 +22,7 @@ object Rfc4180 {
                     if (peek == '"'.code) field.append('"') else { quoted = false; if (peek >= 0) reader.reset() }
                 }
                 !quoted && c == '"' && field.isEmpty() -> quoted = true
-                !quoted && c == ',' -> { row += field.toString(); field.clear() }
+                !quoted && c == delimiter -> { row += field.toString(); field.clear() }
                 !quoted && c == '\n' -> { row += field.toString().removeSuffix("\r"); field.clear(); yield(row.toList()); row.clear() }
                 else -> field.append(c)
             }

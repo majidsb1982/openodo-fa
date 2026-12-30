@@ -28,6 +28,8 @@ import ca.cyberengma.openodo.data.RecordTypeRepository
 import ca.cyberengma.openodo.data.ReminderRepository
 import ca.cyberengma.openodo.data.VehicleRepository
 import ca.cyberengma.openodo.ui.VehicleValueFormatter
+import ca.cyberengma.openodo.ui.util.Jalali
+import ca.cyberengma.openodo.ui.util.NumberFormatPrefs
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -57,6 +59,7 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
             return Result.success()
         }
 
+        loadNumberFormat(app)
         val entry = EntryPointAccessors.fromApplication(app, WorkerEntryPoint::class.java)
         val today = LocalDate.now()
         val vehicles = entry.vehicles().observeActive().first()
@@ -82,21 +85,11 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
         status: ReminderStatus,
     ) {
         val overdue = status.state == ReminderState.OVERDUE
-        val parts = mutableListOf<String>()
-        status.remainingDays?.let { days ->
-            parts += if (days < 0) "${-days} روز تأخیر" else "$days روز مانده"
-        }
-        status.remainingDistance?.let { distance ->
-            val formatted = VehicleValueFormatter.formatDistance(distance, vehicle.distanceUnit, Locale.getDefault())
-            val symbol = distanceSymbol(vehicle.distanceUnit)
-            parts += if (distance.value < 0) "$formatted $symbol تأخیر" else "$formatted $symbol مانده"
-        }
-        val text = parts.joinToString(" • ").ifBlank { "سرویس سررسید" }
-
-        val title = if (overdue) "$typeName تأخیر دارد" else "$typeName به‌زودی سررسید"
+        val text = reminderBody(status, vehicle.distanceUnit)
+        val title = reminderTitle(typeName, overdue)
         val icon = ca.cyberengma.openodo.R.drawable.ic_stat_reminder
 
-        ensureChannel(notificationManager())
+        ensureReminderChannel(notificationManager())
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(icon)
             .setContentTitle(title)
@@ -113,13 +106,6 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
     private fun notificationManager(): NotificationManager =
         applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    private fun ensureChannel(manager: NotificationManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(CHANNEL_ID, "یادآورهای سرویس", NotificationManager.IMPORTANCE_DEFAULT)
-            manager.createNotificationChannel(channel)
-        }
-    }
-
     private fun contentIntent(): PendingIntent {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -132,13 +118,45 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
         )
     }
 
-    private fun distanceSymbol(unit: DistanceUnit): String = when (unit) {
-        DistanceUnit.METRES -> "m"
-        DistanceUnit.KILOMETRES -> "km"
-        DistanceUnit.MILES -> "mi"
-    }
-
     companion object {
-        private const val CHANNEL_ID = "reminders"
+        internal const val CHANNEL_ID = "reminders"
+
+        /** Loads the same number format preferences the app uses, so background text matches the UI. */
+        internal fun loadNumberFormat(context: Context) {
+            val prefs = context.getSharedPreferences("openodo", Context.MODE_PRIVATE)
+            VehicleValueFormatter.prefs = NumberFormatPrefs(
+                usePersianDigits = prefs.getBoolean("num_persian_digits", true),
+                thousandsSeparator = prefs.getString("num_thousands", "٬") ?: "٬",
+                decimalSeparator = prefs.getString("num_decimal", "٫") ?: "٫",
+            )
+        }
+
+        internal fun reminderTitle(typeName: String, overdue: Boolean): String =
+            if (overdue) "$typeName تأخیر دارد" else "$typeName به‌زودی سررسید"
+
+        internal fun reminderBody(status: ReminderStatus, unit: DistanceUnit): String {
+            val parts = mutableListOf<String>()
+            status.remainingDays?.let { days ->
+                val count = Jalali.toPersianDigits((if (days < 0) -days else days).toString())
+                parts += if (days < 0) "$count روز تأخیر" else "$count روز مانده"
+            }
+            status.remainingDistance?.let { distance ->
+                val formatted = VehicleValueFormatter.formatDistance(distance, unit, Locale.getDefault())
+                val symbol = when (unit) {
+                    DistanceUnit.METRES -> "m"
+                    DistanceUnit.KILOMETRES -> "km"
+                    DistanceUnit.MILES -> "mi"
+                }
+                parts += if (distance.value < 0) "$formatted $symbol تأخیر" else "$formatted $symbol مانده"
+            }
+            return parts.joinToString(" • ").ifBlank { "سرویس سررسید" }
+        }
+
+        internal fun ensureReminderChannel(manager: NotificationManager) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(CHANNEL_ID, "یادآورهای سرویس", NotificationManager.IMPORTANCE_HIGH)
+                manager.createNotificationChannel(channel)
+            }
+        }
     }
 }

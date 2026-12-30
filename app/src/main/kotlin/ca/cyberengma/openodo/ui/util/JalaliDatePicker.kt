@@ -97,7 +97,7 @@ fun JalaliDatePickerDialog(
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = year.toString(),
+                            text = Jalali.toPersianDigits(year.toString()),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -145,14 +145,8 @@ fun JalaliDatePickerDialog(
                 // Day grid
                 // First day of month weekday offset (Jalali: Saturday = 0)
                 val firstOfMonth = Jalali.toGregorian(year, month, 1)
-                // java.time: Monday=1 … Sunday=7 → map to Saturday=0
-                val offset = (firstOfMonth.dayOfWeek.value % 7) // Sun=0 in ISO? value 7→0, Mon=1…
-                // Actually: Saturday should be 0 for Persian week start
-                // dayOfWeek: MON=1 … SAT=6, SUN=7
-                // Persian week: SAT=0, SUN=1, … FRI=6
-                val persianOffset = (firstOfMonth.dayOfWeek.value % 7) // SAT(6)%7=6, SUN(7)%7=0 → wrong
-                // Correct: (dayOfWeek.value + 1) % 7  → SAT(6)+1=7%7=0, SUN=1, MON=2 …
-                val startOffset = (firstOfMonth.dayOfWeek.value + 1) % 7
+                // Persian week starts on Saturday: SAT=0 … FRI=6
+                val startOffset = Jalali.weekDayIndex(firstOfMonth)
 
                 val totalCells = startOffset + daysInMonth
                 val rows = (totalCells + 6) / 7
@@ -188,7 +182,7 @@ fun JalaliDatePickerDialog(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = day.toString(),
+                                                text = Jalali.toPersianDigits(day.toString()),
                                                 color = when {
                                                     isSelected -> MaterialTheme.colorScheme.onPrimary
                                                     isToday -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -221,7 +215,7 @@ fun JalaliDatePickerDialog(
                         ((current - 40)..(current + 5)).forEach { y ->
                             val selected = y == year
                             Text(
-                                text = y.toString(),
+                                text = Jalali.toPersianDigits(y.toString()),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)

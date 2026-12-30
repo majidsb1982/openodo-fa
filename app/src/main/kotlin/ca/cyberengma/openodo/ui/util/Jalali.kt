@@ -14,12 +14,21 @@ object Jalali {
         "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"
     )
 
+    val weekdayNames = arrayOf(
+        "شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"
+    )
+
     data class Date(val year: Int, val month: Int, val day: Int) {
         override fun toString(): String = "%04d/%02d/%02d".format(year, month, day)
-        fun toDisplay(): String = "$day ${monthNames.getOrElse(month - 1) { "?" }} $year"
-        fun toDisplayShort(): String = "$day ${monthNames.getOrElse(month - 1) { "?" }}"
-        fun toYearMonth(): String = "${monthNames.getOrElse(month - 1) { "?" }} $year"
+        fun toDisplay(): String = toPersianDigits("$day ${monthNames.getOrElse(month - 1) { "?" }} $year")
+        fun toDisplayShort(): String = toPersianDigits("$day ${monthNames.getOrElse(month - 1) { "?" }}")
+        fun toYearMonth(): String = toPersianDigits("${monthNames.getOrElse(month - 1) { "?" }} $year")
         fun toLocalDate(): LocalDate = toGregorian(year, month, day)
+    }
+
+    /** Convert Latin digits to Persian digits for display. */
+    fun toPersianDigits(text: String): String = buildString(text.length) {
+        for (ch in text) append(if (ch in '0'..'9') '۰' + (ch - '0') else ch)
     }
 
     fun fromGregorian(gy: Int, gm: Int, gd: Int): Date {
@@ -99,5 +108,16 @@ object Jalali {
     fun formatShort(date: LocalDate): String = fromGregorian(date).toDisplayShort()
     fun formatYearMonth(ym: YearMonth): String = fromGregorian(ym.atDay(1)).toYearMonth()
     fun formatIso(date: LocalDate): String = fromGregorian(date).toString()
+    /** Weekday name for a Gregorian date, Saturday = شنبه. */
+    fun weekdayName(date: LocalDate): String = weekdayNames[(date.dayOfWeek.value + 1) % 7]
+    /** Persian date with weekday and zero-padded day, e.g. چهارشنبه - ۰۹ دی ۱۴۰۵. */
+    fun formatPretty(date: LocalDate): String {
+        val jalali = fromGregorian(date)
+        val day = toPersianDigits("%02d".format(jalali.day))
+        val year = toPersianDigits(jalali.year.toString())
+        return "${weekdayName(date)} - $day ${monthNames.getOrElse(jalali.month - 1) { "?" }} $year"
+    }
+    /** Weekday index with Saturday = 0 … Friday = 6. */
+    fun weekDayIndex(date: LocalDate): Int = (date.dayOfWeek.value + 1) % 7
     fun today(): Date = fromGregorian(LocalDate.now())
 }

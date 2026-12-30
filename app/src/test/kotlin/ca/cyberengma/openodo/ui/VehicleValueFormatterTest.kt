@@ -6,6 +6,8 @@ import ca.cyberengma.openodo.core.units.DistanceUnit
 import ca.cyberengma.openodo.core.units.EnergyUnit
 import ca.cyberengma.openodo.core.units.Metres
 import ca.cyberengma.openodo.core.units.VolumeUnit
+import ca.cyberengma.openodo.ui.util.NumberFormatPrefs
+import java.math.BigDecimal
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -46,5 +48,19 @@ class VehicleValueFormatterTest {
     @Test fun `formats canonical distance in active unit`() {
         assertEquals("10", VehicleValueFormatter.formatDistance(Metres(10_000), DistanceUnit.KILOMETRES, Locale.US))
         assertEquals("6.214", VehicleValueFormatter.formatDistance(Metres(10_000), DistanceUnit.MILES, Locale.US))
+    }
+
+    @Test fun `input formatting omits thousands grouping and keeps Persian digits`() {
+        val previous = VehicleValueFormatter.prefs
+        try {
+            VehicleValueFormatter.prefs = NumberFormatPrefs()
+            assertEquals("۱۲۳۴۵٫۵", VehicleValueFormatter.formatDecimal(BigDecimal("12345.5"), 2, grouping = false))
+            assertEquals("۱۲٬۳۴۵٫۵", VehicleValueFormatter.formatDecimal(BigDecimal("12345.5"), 2))
+            assertEquals("۱۲۳۴۵", VehicleValueFormatter.formatDistanceInput(Metres(12_345), DistanceUnit.METRES))
+            assertEquals("۱۲۰۰", faDigitsPlain(1_200))
+            assertEquals("۱٬۲۰۰", faDigits(1_200))
+        } finally {
+            VehicleValueFormatter.prefs = previous
+        }
     }
 }
