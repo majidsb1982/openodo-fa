@@ -57,6 +57,8 @@ class VehicleValueFormatterTest {
             assertEquals("۱۲۳۴۵٫۵", VehicleValueFormatter.formatDecimal(BigDecimal("12345.5"), 2, grouping = false))
             assertEquals("۱۲٬۳۴۵٫۵", VehicleValueFormatter.formatDecimal(BigDecimal("12345.5"), 2))
             assertEquals("۱۲۳۴۵", VehicleValueFormatter.formatDistanceInput(Metres(12_345), DistanceUnit.METRES))
+            assertEquals("۱۲۰۰", faDigitsPlain(1_200))
+            assertEquals("۱٬۲۰۰", faDigits(1_200))
         } finally {
             VehicleValueFormatter.prefs = previous
         }
