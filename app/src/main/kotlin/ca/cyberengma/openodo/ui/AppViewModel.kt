@@ -23,8 +23,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ca.cyberengma.openodo.core.model.DefaultRecordTypes
 import ca.cyberengma.openodo.core.reminders.ResetResolver
 import ca.cyberengma.openodo.core.portability.BackupV1
@@ -164,41 +166,46 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch { recordTypes.save(type) }
     }
 
-    suspend fun backupJson(): String {
-        val vehicles = vehicles.observeActive().first() + vehicles.observeArchived().first()
+    suspend fun backupJson(): String = withContext(Dispatchers.IO) {
+        val allVehicles = vehicles.observeActive().first() + vehicles.observeArchived().first()
         val types = recordTypes.observeAll().first()
-        val fuel = vehicles.flatMap { fuels.observeForVehicle(it.id).first() }
-        val expenses = vehicles.flatMap { this.expenses.observeForVehicle(it.id).first() }
-        val reminders = vehicles.flatMap { this.reminders.observeForVehicle(it.id).first() }
-        return BackupV1.write(PortabilityDomain(vehicles, types, fuel, expenses, reminders), System.currentTimeMillis(), "0.1.0")
+        val fuel = allVehicles.flatMap { fuels.observeForVehicle(it.id).first() }
+        val expenses = allVehicles.flatMap { this@AppViewModel.expenses.observeForVehicle(it.id).first() }
+        val reminders = allVehicles.flatMap { this@AppViewModel.reminders.observeForVehicle(it.id).first() }
+        BackupV1.write(PortabilityDomain(allVehicles, types, fuel, expenses, reminders), System.currentTimeMillis(), "0.1.0")
     }
 
     suspend fun exportFuelCsv(): String = exportDomain { domain, writer -> CsvExport.fuelEntries(domain, writer) }
     suspend fun exportExpenseCsv(): String = exportDomain { domain, writer -> CsvExport.expenseRecords(domain, writer) }
 
-    suspend fun importDrivvo(csv: String): ImportResult = DrivvoImporter.import(csv)
-    suspend fun importFuelio(csv: String): ImportResult = FuelioImporter.import(csv)
+    suspend fun importDrivvo(csv: String): ImportResult = withContext(Dispatchers.IO) { DrivvoImporter.import(csv) }
+    suspend fun importFuelio(csv: String): ImportResult = withContext(Dispatchers.IO) { FuelioImporter.import(csv) }
 
     suspend fun applyImport(result: ImportResult): Result<Long> = runCatching {
-        val id = transactions.applyImport(result)
-        select(id)
-        id
+        withContext(Dispatchers.IO) {
+            val id = transactions.applyImport(result)
+            select(id)
+            id
+        }
     }
 
     suspend fun restoreJson(source: String): Result<Unit> = runCatching {
-        val domain = BackupV1.read(source).getOrThrow()
-        transactions.replaceAll(domain)
-        domain.vehicles.firstOrNull { !it.isArchived }?.let { select(it.id) }
+        withContext(Dispatchers.IO) {
+            val domain = BackupV1.read(source).getOrThrow()
+            transactions.replaceAll(domain)
+            domain.vehicles.firstOrNull { !it.isArchived }?.let { select(it.id) }
+        }
     }
 
-    private suspend fun exportDomain(write: (PortabilityDomain, StringWriter) -> Unit): String {
+    private suspend fun exportDomain(write: (PortabilityDomain, StringWriter) -> Unit): String = withContext(Dispatchers.IO) {
+        val active = vehicles.observeActive().first()
         val domain = PortabilityDomain(
-            vehicles = vehicles.observeActive().first() + vehicles.observeArchived().first(),
+            vehicles = active + vehicles.observeArchived().first(),
             recordTypes = recordTypes.observeAll().first(),
-            fuelEntries = vehicles.observeActive().first().flatMap { fuels.observeForVehicle(it.id).first() },
-            expenseRecords = vehicles.observeActive().first().flatMap { expenses.observeForVehicle(it.id).first() },
-            reminders = vehicles.observeActive().first().flatMap { reminders.observeForVehicle(it.id).first() },
+            fuelEntries = active.flatMap { fuels.observeForVehicle(it.id).first() },
+            expenseRecords = active.flatMap { this@AppViewModel.expenses.observeForVehicle(it.id).first() },
+            reminders = active.flatMap { this@AppViewModel.reminders.observeForVehicle(it.id).first() },
         )
-        return StringWriter().also { write(domain, it) }.toString()
+        StringWriter().also { write(domain, it) }.toString()
     }
 }

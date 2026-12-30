@@ -159,10 +159,11 @@ fun OpenOdoApp(viewModel: AppViewModel) {
             }
             composable(Destination.RECORDS.route) { RecordsScreen(state, viewModel, Modifier, null) {} }
             composable(Destination.REMINDERS.route) { RemindersScreen(state, viewModel, Modifier, false) {} }
-            composable(Destination.SETTINGS.route) { SettingsScreen(state, viewModel, Modifier, { navController.navigate(Destination.VEHICLES.route) }, { navController.navigate(Destination.DATA.route) }, { navController.navigate(Destination.TYPES.route) }) }
+            composable(Destination.SETTINGS.route) { SettingsScreen(state, viewModel, Modifier, { navController.navigate(Destination.VEHICLES.route) }, { navController.navigate(Destination.DATA.route) }, { navController.navigate(Destination.TYPES.route) }, { navController.navigate("guide") }) }
             composable(Destination.STATS.route) { StatisticsScreen(state, viewModel, Modifier) }
             composable(Destination.DATA.route) { PortabilityScreen(viewModel, Modifier) }
             composable(Destination.TYPES.route) { RecordTypesScreen(viewModel, Modifier) }
+            composable("guide") { GuideScreen(Modifier) { navController.popBackStack() } }
             composable("fuel/new") {
                 state.vehicles.firstOrNull { it.id == state.activeVehicleId }?.let { vehicle ->
                     FuelForm(vehicle, viewModel, { viewModel.saveFuel(it); navController.popBackStack() }, { navController.popBackStack() }, Modifier)
@@ -193,34 +194,63 @@ fun OpenOdoApp(viewModel: AppViewModel) {
 
 // ---------- Shared components ----------
 
+internal data class SectionInfo(val title: String, val message: String)
+
 @Composable
 internal fun ScreenHeader(
     title: String,
     modifier: Modifier = Modifier,
-    eyebrow: String = "اُپن‌اُدو",
-    actions: @Composable () -> Unit = {},
+    eyebrow: String = "خودرویار",
+    info: SectionInfo? = null,
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     Column(modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    eyebrow.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
+                    eyebrow,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
-            actions()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                actions()
+                if (info != null) SectionInfoButton(info)
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         content()
     }
 }
+
+@Composable
+internal fun SectionInfoButton(info: SectionInfo) {
+    var open by remember { mutableStateOf(false) }
+    IconButton(onClick = { open = true }) {
+        Icon(
+            Icons.Outlined.Info,
+            contentDescription = "راهنمای این بخش",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            icon = { Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text(info.title) },
+            text = { Text(info.message, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("متوجه شدم") } },
+        )
+    }
+}
+
+internal fun isolateLtr(text: String): String = "\u2066$text\u2069"
 
 @Composable
 internal fun StatusPill(text: String, background: Color, foreground: Color) {
@@ -397,6 +427,7 @@ internal fun DateField(
     onSelect: (LocalDate?) -> Unit,
     modifier: Modifier = Modifier,
     allowClear: Boolean = false,
+    placeholder: String = "مثال: ۱۴۰۵/۱۰/۰۹",
 ) {
     var showPicker by remember { mutableStateOf(false) }
     val description = if (value != null) "$label: ${Jalali.format(value)}" else "$label: انتخاب نشده"
@@ -407,6 +438,7 @@ internal fun DateField(
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
             readOnly = true,
             label = { Text(label) },
+            placeholder = { Text(placeholder) },
             trailingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = null) },
             singleLine = true,
         )
@@ -477,7 +509,7 @@ internal fun SuggestionField(
         }
         if (adding) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("$label جدید") }, singleLine = true)
+                TextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("$label جدید") }, placeholder = { Text(placeholder) }, singleLine = true)
                 TextButton(
                     onClick = { onSelect(draft.trim()); adding = false },
                     enabled = draft.isNotBlank(),

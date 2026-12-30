@@ -13,23 +13,24 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ca.cyberengma.openodo.core.model.*
 import ca.cyberengma.openodo.core.portability.ImportResult
-import ca.cyberengma.openodo.core.units.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val csvFormatsHint: String = "فرمت‌های پشتیبانی‌شده: " +
+    "${isolateLtr("Drivvo (#Vehicle, #Refueling, #Expense, #Service)")} و " +
+    "${isolateLtr("Fuelio (## Vehicle, ## Log)")} با جداکنندهٔ , یا ;. " +
+    "خروجی CSV خود برنامه فقط برای مشاهده و صفحه‌گسترده است؛ بازگردانی کامل با پشتیبان JSON انجام می‌شود."
 
 @Composable
 internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
@@ -39,19 +40,43 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
     var preview by remember { mutableStateOf<ImportResult?>(null) }
 
     val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.backupJson().toByteArray()) }; message = "پشتیبان JSON ساخته شد" }
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.backupJson().toByteArray()) } }.isSuccess
+            }
+            message = if (ok) "پشتیبان JSON ساخته شد" else "ذخیرهٔ پشتیبان ممکن نشد"
+        }
     }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
-            val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
-            message = if (text == null) "خواندن پشتیبان ممکن نشد" else if (vm.restoreJson(text).isSuccess) "پشتیبان بازیابی شد" else "بازیابی پشتیبان ناموفق"
+            val result = withContext(Dispatchers.IO) {
+                val text = runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+                if (text == null) null else vm.restoreJson(text).isSuccess
+            }
+            message = when (result) {
+                null -> "خواندن پشتیبان ممکن نشد"
+                true -> "پشتیبان بازیابی شد"
+                false -> "بازیابی پشتیبان ناموفق"
+            }
         }
     }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportFuelCsv().toByteArray()) }; message = "CSV سوخت صادر شد" }
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportFuelCsv().toByteArray()) } }.isSuccess
+            }
+            message = if (ok) "CSV سوخت صادر شد" else "ذخیرهٔ CSV ممکن نشد"
+        }
     }
     val expensesCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportExpenseCsv().toByteArray()) }; message = "CSV هزینه صادر شد" }
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportExpenseCsv().toByteArray()) } }.isSuccess
+            }
+            message = if (ok) "CSV هزینه صادر شد" else "ذخیرهٔ CSV ممکن نشد"
+        }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -79,17 +104,34 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
         }
     }
 
-    ScreenHeader("انتقال داده", modifier, eyebrow = "داده آفلاین") {
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text("داده‌هایتان را قابل انتقال و محلی نگه دارید.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item { Button(onClick = { json.launch("openodo-backup.json") }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Save, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("پشتیبان JSON") } }
-            item { OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/json")) }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Upload, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("بازیابی JSON") } }
-            item { OutlinedButton(onClick = { csv.launch("openodo-fuel.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV سوخت") } }
-            item { OutlinedButton(onClick = { expensesCsv.launch("openodo-expenses.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV هزینه") } }
-            item { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth()) { Text("وارد کردن CSV درایوو / فیولیو") } }
-            item { Text("فرمت‌های پشتیبانی‌شده: Drivvo (#Vehicle، #Refueling، #Expense، #Service) و Fuelio (## Vehicle، ## Log) با جداکننده , یا ;. خروجی CSV خود برنامه فقط برای مشاهده و صفحه‌گسترده است؛ بازگردانی کامل با پشتیبان JSON انجام می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    ScreenHeader(
+        "انتقال داده",
+        modifier,
+        eyebrow = "داده آفلاین",
+        info = SectionInfo(
+            "انتقال داده",
+            "از این بخش پشتیبان کامل JSON بگیرید و در صورت نیاز بازیابی کنید. خروجی CSV برای مشاهده در صفحه‌گسترده است و برای بازگردانی کامل کافی نیست. وارد کردن CSV از Drivvo یا Fuelio خودرو را به‌صورت جداگانه اضافه می‌کند و قبل از اعمال پیش‌نمایش نشان داده می‌شود.",
+        ),
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "portability-intro") { Text("داده‌هایتان را قابل انتقال و محلی نگه دارید.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            item(key = "portability-backup") { Button(onClick = { json.launch("openodo-backup.json") }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Save, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("پشتیبان JSON") } }
+            item(key = "portability-restore") { OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/json")) }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Upload, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("بازیابی JSON") } }
+            item(key = "portability-fuel-csv") { OutlinedButton(onClick = { csv.launch("openodo-fuel.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV سوخت") } }
+            item(key = "portability-expense-csv") { OutlinedButton(onClick = { expensesCsv.launch("openodo-expenses.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV هزینه") } }
+            item(key = "portability-import") { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth()) { Text("وارد کردن CSV درایوو / فیولیو") } }
+            item(key = "portability-formats") {
+                Text(
+                    csvFormatsHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             preview?.let { p ->
-                item {
+                item(key = "portability-preview-summary") {
                     val fuelCount = faDigits(p.domain.fuelEntries.size.toLong())
                     val expenseCount = faDigits(p.domain.expenseRecords.size.toLong())
                     val warnCount = faDigits(p.report.count { it.level.toString().contains("WARN") }.toLong())
@@ -97,7 +139,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
                     ChartCard("پیش‌نمایش واردات", "$fuelCount سوخت • $expenseCount هزینه • $warnCount هشدار • $skipCount ردشده")
                 }
                 if (p.domain.recordTypes.isNotEmpty()) {
-                    item {
+                    item(key = "portability-type-map-header") {
                         Text("اتصال نوع هزینه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("قبل از اعمال، محل نمایش هر نوع درایوو را مشخص کنید.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -126,19 +168,22 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
                         }
                     }
                 }
-                if (p.report.isNotEmpty()) item { ChartCard("جزئیات گزارش", p.report.take(8).joinToString("\n") { "سطر ${faDigits(it.row.toLong())}: ${importCodeText(it.code)}" }) }
-                item { Button(onClick = {
-                    scope.launch {
-                        if (vm.applyImport(p).isSuccess) {
-                            preview = null
-                            message = "واردات اعمال شد"
-                        } else {
-                            message = "اعمال واردات ممکن نشد"
+                if (p.report.isNotEmpty()) item(key = "portability-report") { ChartCard("جزئیات گزارش", p.report.take(8).joinToString("\n") { "سطر ${faDigits(it.row.toLong())}: ${importCodeText(it.code)}" }) }
+                item(key = "portability-apply") {
+                    Button(onClick = {
+                        scope.launch {
+                            val applied = withContext(Dispatchers.IO) { vm.applyImport(p).isSuccess }
+                            if (applied) {
+                                preview = null
+                                message = "واردات اعمال شد"
+                            } else {
+                                message = "اعمال واردات ممکن نشد"
+                            }
                         }
-                    }
-                }, Modifier.fillMaxWidth()) { Text("اعمال واردات") } }
+                    }, Modifier.fillMaxWidth()) { Text("اعمال واردات") }
+                }
             }
-            item { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            item(key = "portability-message") { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         }
     }
 }

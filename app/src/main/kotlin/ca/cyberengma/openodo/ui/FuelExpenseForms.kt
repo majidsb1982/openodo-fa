@@ -96,7 +96,7 @@ internal fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, c
 
     Column(modifier.fillMaxSize()) {
         FormTopBar(if (initial == null) "افزودن سوخت" else "ویرایش سوخت", onClose = requestCancel, onSave = doSave)
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (v.fuelType == FuelType.HYBRID) {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,16 +110,16 @@ internal fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, c
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DateField(date, "تاریخ", { selected -> if (selected != null) date = selected }, Modifier.weight(1f))
                     }
-                    TextField(odo, { odo = it }, Modifier.fillMaxWidth(), label = { Text("کیلومترشمار (${distanceLabel(v.distanceUnit)})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    TextField(odo, { odo = it }, Modifier.fillMaxWidth(), label = { Text("کیلومترشمار (${distanceLabel(v.distanceUnit)})") }, placeholder = { Text("مثال: ۱۲۵۰۰۰") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 }
             }
             item {
                 SectionCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextField(amount, { amount = it; recomputeDerived() }, Modifier.weight(1f), label = { Text(if (kind == FuelKind.LIQUID) "حجم (${volumeLabel(v.volumeUnit)})" else "انرژی (${energyLabel(v.energyUnit)})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                        TextField(unitPrice, { unitPrice = it; priceIsSource = true; recomputeDerived() }, Modifier.weight(1f), label = { Text("قیمت واحد") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                        TextField(amount, { amount = it; recomputeDerived() }, Modifier.weight(1f), label = { Text(if (kind == FuelKind.LIQUID) "حجم (${volumeLabel(v.volumeUnit)})" else "انرژی (${energyLabel(v.energyUnit)})") }, placeholder = { Text(if (kind == FuelKind.LIQUID) "مثال: ۴۵.۵" else "مثال: ۳۲.۵") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                        TextField(unitPrice, { unitPrice = it; priceIsSource = true; recomputeDerived() }, Modifier.weight(1f), label = { Text("قیمت واحد") }, placeholder = { Text("مثال: ۳۵۰۰") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     }
-                    TextField(cost, { cost = it; priceIsSource = false; recomputeDerived() }, Modifier.fillMaxWidth(), label = { Text("هزینه کل (${v.currency})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    TextField(cost, { cost = it; priceIsSource = false; recomputeDerived() }, Modifier.fillMaxWidth(), label = { Text("هزینه کل (${v.currency})") }, placeholder = { Text("مثال: ۲٬۵۰۰٬۰۰۰") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     Text("مقدار و یکی از قیمت واحد یا هزینه کل را وارد کنید — دیگری خودکار پر می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(Modifier.toggleable(value = full, role = Role.Checkbox, onValueChange = { full = it }), verticalAlignment = Alignment.CenterVertically) { Checkbox(full, null); Text(if (kind == FuelKind.LIQUID) "باک کامل" else "شارژ کامل") }
@@ -129,9 +129,9 @@ internal fun FuelForm(v: Vehicle, vm: AppViewModel, save: (FuelEntry) -> Unit, c
             }
             item {
                 SectionCard {
-                    SuggestionField(station, "پمپ بنزین", stationSuggestions, "ایستگاه را انتخاب یا سریع اضافه کنید") { station = it }
-                    SuggestionField(label, "گرید سوخت (اختیاری)", labelSuggestions, "گرید را انتخاب یا سریع اضافه کنید") { label = it }
-                    TextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("یادداشت (اختیاری)") }, minLines = 2)
+                    SuggestionField(station, "پمپ بنزین", stationSuggestions, "مثال: پمپ بنزین مرکزی") { station = it }
+                    SuggestionField(label, "گرید سوخت (اختیاری)", labelSuggestions, "مثال: بنزین سوپر") { label = it }
+                    TextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("یادداشت (اختیاری)") }, placeholder = { Text("مثال: تعویض روغن موتور") }, minLines = 2)
                     TextButton(onClick = { receiptPicker.launch(arrayOf("image/*", "application/pdf")) }) {
                         Icon(if (receipt == null) Icons.Outlined.AttachFile else Icons.Filled.CheckCircle, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -160,7 +160,7 @@ internal fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> 
     var receipt by remember(initial) { mutableStateOf(initial?.receiptFileName) }
     var notes by remember(initial) { mutableStateOf(initial?.notes ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
-    val categoryTypes = types.filter { it.category == category }
+    val categoryTypes = remember(types, category) { types.filter { it.category == category } }
     val dirty = date != (initial?.date ?: LocalDate.now()) || description != (initial?.description ?: "") || odo != (initial?.odometer?.let { VehicleValueFormatter.formatDistanceInput(it, v.distanceUnit) } ?: "") || category != (initial?.category ?: RecordCategory.SERVICE) || lineCosts != (initial?.lineItems?.associate { it.typeId to VehicleValueFormatter.formatMoneyInput(it.cost) } ?: emptyMap<Long, String>()) || performedBy != (initial?.performedBy ?: PerformedBy.SELF) || shop != (initial?.shopName ?: "") || warranty != initial?.warrantyUntil || receipt != initial?.receiptFileName || notes != (initial?.notes ?: "")
     val requestCancel = rememberDiscardRequest(dirty, cancel)
     val receiptPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -184,7 +184,7 @@ internal fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> 
 
     Column(modifier.fillMaxSize()) {
         FormTopBar(if (initial == null) "افزودن هزینه" else "ویرایش هزینه", onClose = requestCancel, onSave = doSave)
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { Text("دسته‌بندی", style = MaterialTheme.typography.titleSmall) }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -217,14 +217,15 @@ internal fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> 
                         onValueChange = { text -> lineCosts = lineCosts + (typeId to text) },
                         Modifier.fillMaxWidth(),
                         label = { Text("$name (${v.currency})") },
+                        placeholder = { Text("مثال: ۲٬۵۰۰٬۰۰۰") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                     )
                 }
             }
             item { DateField(date, "تاریخ", { selected -> if (selected != null) date = selected }) }
-            item { TextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("توضیحات (اختیاری)") }, minLines = 2) }
-            item { TextField(odo, { odo = it }, Modifier.fillMaxWidth(), label = { Text("کیلومترشمار (${distanceLabel(v.distanceUnit)})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }
+            item { TextField(description, { description = it }, Modifier.fillMaxWidth(), label = { Text("توضیحات (اختیاری)") }, placeholder = { Text("مثال: تعویض روغن موتور") }, minLines = 2) }
+            item { TextField(odo, { odo = it }, Modifier.fillMaxWidth(), label = { Text("کیلومترشمار (${distanceLabel(v.distanceUnit)})") }, placeholder = { Text("مثال: ۱۲۵۰۰۰") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }
             item { Text("انجام‌دهنده", style = MaterialTheme.typography.titleSmall) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -232,9 +233,9 @@ internal fun ExpenseForm(v: Vehicle, vm: AppViewModel, save: (ExpenseRecord) -> 
                     FilterChip(performedBy == PerformedBy.SHOP, { performedBy = PerformedBy.SHOP }, label = { Text("تعمیرگاه") })
                 }
             }
-            if (performedBy == PerformedBy.SHOP) item { TextField(shop, { shop = it }, Modifier.fillMaxWidth(), label = { Text("نام تعمیرگاه / مکانیک") }, singleLine = true) }
+            if (performedBy == PerformedBy.SHOP) item { TextField(shop, { shop = it }, Modifier.fillMaxWidth(), label = { Text("نام تعمیرگاه / مکانیک") }, placeholder = { Text("مثال: تعمیرگاه مرکزی") }, singleLine = true) }
             item { DateField(warranty, "گارانتی تا (اختیاری)", { warranty = it }, allowClear = true) }
-            item { TextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("یادداشت (اختیاری)") }, minLines = 2) }
+            item { TextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("یادداشت (اختیاری)") }, placeholder = { Text("مثال: تعویض روغن موتور") }, minLines = 2) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { receiptPicker.launch(arrayOf("image/*", "application/pdf")) }) {
