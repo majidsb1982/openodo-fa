@@ -72,4 +72,22 @@ class ReminderNotificationTest {
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertEquals("یادآورهای سرویس", channel.name.toString())
     }
+
+    @Test
+    fun `existing low importance reminder channel is upgraded to high`() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(
+            android.app.NotificationChannel(
+                "reminders",
+                "یادآورهای سرویس",
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
+        )
+
+        ReminderCheckWorker.ensureReminderChannel(manager)
+
+        val channel = manager.getNotificationChannel(ReminderCheckWorker.CHANNEL_ID)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
+    }
 }

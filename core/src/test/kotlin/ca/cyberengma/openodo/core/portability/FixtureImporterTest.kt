@@ -15,10 +15,19 @@ class FixtureImporterTest {
     @Test fun `fuelio legacy fixture imports two rows`() {
         val result = FuelioImporter.import(read("fuelio-sample.csv"))
         assertEquals(1, result.domain.vehicles.size)
+        assertEquals("Toyota Auris", result.domain.vehicles.first().name)
+        assertEquals("toyota", result.domain.vehicles.first().make)
         assertEquals(2, result.domain.fuelEntries.size)
         assertEquals(424_000L, result.domain.fuelEntries.first().odometer.value)
         assertEquals(33_040L, result.domain.fuelEntries.first().volume!!.value)
         assertEquals(5_000L, result.domain.fuelEntries.last().odometer.value)
+    }
+
+    @Test fun `fuelio semicolon delimiter is detected from the header row`() {
+        val result = FuelioImporter.import(read("fuelio-sample.csv").replace(',', ';'))
+        assertEquals(1, result.domain.vehicles.size)
+        assertEquals("Toyota Auris", result.domain.vehicles.first().name)
+        assertEquals(2, result.domain.fuelEntries.size)
     }
 
     @Test fun `drivvo fresh fixture imports vehicle and refueling rows`() {

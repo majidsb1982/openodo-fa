@@ -389,6 +389,8 @@ internal fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun CurrencyField(currency: String, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    var customOpen by remember { mutableStateOf(false) }
+    var customCode by remember { mutableStateOf("") }
     val options = remember(currency) {
         val items = CurrencyCatalog.items
         if (items.any { it.code == currency }) items else listOf(CurrencyCatalog.Item(currency, currency)) + items
@@ -411,11 +413,37 @@ internal fun CurrencyField(currency: String, onSelect: (String) -> Unit) {
                     onClick = { onSelect(item.code); expanded = false },
                 )
             }
+            DropdownMenuItem(
+                text = { Text("کد ارز دلخواه…") },
+                onClick = { customCode = currency; expanded = false; customOpen = true },
+            )
         }
         Box(
             Modifier.matchParentSize()
                 .semantics { contentDescription = "واحد پول: $currentLabel" }
                 .clickable(onClickLabel = "باز کردن", role = Role.Button) { expanded = true },
+        )
+    }
+    if (customOpen) {
+        AlertDialog(
+            onDismissRequest = { customOpen = false },
+            title = { Text("کد ارز دلخواه") },
+            text = {
+                OutlinedTextField(
+                    value = customCode,
+                    onValueChange = { customCode = it.uppercase().filter { ch -> ch in 'A'..'Z' }.take(3) },
+                    label = { Text("کد ISO ارز") },
+                    placeholder = { Text("مثال: USD") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onSelect(customCode); customOpen = false },
+                    enabled = customCode.length == 3,
+                ) { Text("تأیید") }
+            },
+            dismissButton = { TextButton(onClick = { customOpen = false }) { Text("انصراف") } },
         )
     }
 }

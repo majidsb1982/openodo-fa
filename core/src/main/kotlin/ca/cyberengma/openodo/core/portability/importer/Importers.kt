@@ -16,15 +16,18 @@ import java.time.format.DateTimeParseException
 private val drivvoDate = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 private fun csvDelimiter(source: String): Char {
-    val firstLine = source.lineSequence().firstOrNull { it.isNotBlank() } ?: ""
-    return if (firstLine.count { it == ';' } > firstLine.count { it == ',' }) ';' else ','
+    val candidate = source.lineSequence()
+        .map { it.trim().removePrefix("\uFEFF").trim().trim('"').trim() }
+        .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+        ?: source.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    return if (candidate.count { it == ';' } > candidate.count { it == ',' }) ';' else ','
 }
 
 object FuelioImporter {
     fun import(source: String): ImportResult {
         val rows = Rfc4180.read(StringReader(source), csvDelimiter(source)).toList()
         val vehicleHeaderIndex = rows.indexOfFirst { it.firstOrNull()?.trim()?.trim('"')?.equals("## Vehicle", ignoreCase = true) == true }
-        val vehicleRow = (if (vehicleHeaderIndex >= 0) rows.getOrNull(vehicleHeaderIndex + 1) else rows.getOrNull(2))?.takeIf { it.isNotEmpty() } ?: return ImportResult(PortabilityDomain(), listOf(ImportNote(1, ImportLevel.SKIP, "MISSING_VEHICLE", "vehicle section missing")))
+        val vehicleRow = (if (vehicleHeaderIndex >= 0) rows.getOrNull(vehicleHeaderIndex + 2) else rows.getOrNull(2))?.takeIf { it.isNotEmpty() } ?: return ImportResult(PortabilityDomain(), listOf(ImportNote(1, ImportLevel.SKIP, "MISSING_VEHICLE", "vehicle section missing")))
         val vehicle = Vehicle(1, vehicleRow[0], vehicleRow.getOrElse(9) { "" }, vehicleRow.getOrElse(10) { "" }, vehicleRow.getOrElse(11) { "0" }.toIntOrNull() ?: 0, null, null, ca.cyberengma.openodo.core.units.DistanceUnit.KILOMETRES, ca.cyberengma.openodo.core.units.VolumeUnit.LITRES, ca.cyberengma.openodo.core.units.EnergyUnit.KILOWATT_HOURS, "USD", FuelType.FUEL, null, null, false, vehicleRow.getOrNull(1)?.ifBlank { null }, 0, 0)
         val entries = mutableListOf<FuelEntry>()
         val notes = mutableListOf<ImportNote>()

@@ -119,7 +119,8 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     companion object {
-        internal const val CHANNEL_ID = "reminders"
+        internal const val CHANNEL_ID = "reminders_v2"
+        private const val LEGACY_CHANNEL_ID = "reminders"
 
         /** Loads the same number format preferences the app uses, so background text matches the UI. */
         internal fun loadNumberFormat(context: Context) {
@@ -156,6 +157,12 @@ class ReminderCheckWorker(context: Context, params: WorkerParameters) : Coroutin
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(CHANNEL_ID, "یادآورهای سرویس", NotificationManager.IMPORTANCE_HIGH)
                 manager.createNotificationChannel(channel)
+                // Older versions created this channel with default importance. Android never raises the
+                // importance of an existing channel, so notifications now use the new high channel and
+                // the legacy one is removed to avoid a duplicate entry in system settings.
+                if (manager.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
+                    manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+                }
             }
         }
     }

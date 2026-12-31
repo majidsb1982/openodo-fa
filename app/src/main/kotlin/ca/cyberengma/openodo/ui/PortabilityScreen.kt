@@ -38,9 +38,22 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf("هنوز عملیات انتقال داده انجام نشده") }
     var preview by remember { mutableStateOf<ImportResult?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun runExclusive(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                block()
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) runExclusive {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.backupJson().toByteArray()) } }.isSuccess
             }
@@ -48,7 +61,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
         }
     }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) runExclusive {
             val result = withContext(Dispatchers.IO) {
                 val text = runCatching {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
@@ -63,7 +76,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
         }
     }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) runExclusive {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportFuelCsv().toByteArray()) } }.isSuccess
             }
@@ -71,7 +84,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
         }
     }
     val expensesCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) runExclusive {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportExpenseCsv().toByteArray()) } }.isSuccess
             }
@@ -79,7 +92,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+        if (uri != null) runExclusive {
             val parsed = runCatching {
                 withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -118,11 +131,11 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "portability-intro") { Text("داده‌هایتان را قابل انتقال و محلی نگه دارید.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            item(key = "portability-backup") { Button(onClick = { json.launch("openodo-backup.json") }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Save, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("پشتیبان JSON") } }
-            item(key = "portability-restore") { OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/json")) }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Upload, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("بازیابی JSON") } }
-            item(key = "portability-fuel-csv") { OutlinedButton(onClick = { csv.launch("openodo-fuel.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV سوخت") } }
-            item(key = "portability-expense-csv") { OutlinedButton(onClick = { expensesCsv.launch("openodo-expenses.csv") }, Modifier.fillMaxWidth()) { Text("خروجی CSV هزینه") } }
-            item(key = "portability-import") { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth()) { Text("وارد کردن CSV درایوو / فیولیو") } }
+            item(key = "portability-backup") { Button(onClick = { json.launch("openodo-backup.json") }, Modifier.fillMaxWidth(), enabled = !busy) { Icon(Icons.Outlined.Save, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("پشتیبان JSON") } }
+            item(key = "portability-restore") { OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/json")) }, Modifier.fillMaxWidth(), enabled = !busy) { Icon(Icons.Outlined.Upload, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("بازیابی JSON") } }
+            item(key = "portability-fuel-csv") { OutlinedButton(onClick = { csv.launch("openodo-fuel.csv") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("خروجی CSV سوخت") } }
+            item(key = "portability-expense-csv") { OutlinedButton(onClick = { expensesCsv.launch("openodo-expenses.csv") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("خروجی CSV هزینه") } }
+            item(key = "portability-import") { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("وارد کردن CSV درایوو / فیولیو") } }
             item(key = "portability-formats") {
                 Text(
                     csvFormatsHint,
@@ -171,7 +184,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
                 if (p.report.isNotEmpty()) item(key = "portability-report") { ChartCard("جزئیات گزارش", p.report.take(8).joinToString("\n") { "سطر ${faDigits(it.row.toLong())}: ${importCodeText(it.code)}" }) }
                 item(key = "portability-apply") {
                     Button(onClick = {
-                        scope.launch {
+                        runExclusive {
                             val applied = withContext(Dispatchers.IO) { vm.applyImport(p).isSuccess }
                             if (applied) {
                                 preview = null
@@ -180,7 +193,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
                                 message = "اعمال واردات ممکن نشد"
                             }
                         }
-                    }, Modifier.fillMaxWidth()) { Text("اعمال واردات") }
+                    }, Modifier.fillMaxWidth(), enabled = !busy) { Text("اعمال واردات") }
                 }
             }
             item(key = "portability-message") { Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
