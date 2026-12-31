@@ -84,15 +84,25 @@ internal fun RemindersScreen(state: ShellState, vm: AppViewModel, modifier: Modi
     val rs = if (v == null) emptyList<Reminder>() else vm.reminders(v.id).collectAsState(initial = emptyList()).value
     val fuels = if (v == null) emptyList() else vm.fuelEntries(v.id).collectAsState(initial = emptyList()).value
     val expenses = if (v == null) emptyList() else vm.expenseRecords(v.id).collectAsState(initial = emptyList()).value
-    val currentOdometer = v?.let { currentOdometer(it, fuels, expenses) }
-    val typeNames = vm.recordTypes().collectAsState(initial = emptyList()).value.associate { it.id to it.name }
+    val currentOdometer = remember(v, fuels, expenses) { v?.let { currentOdometer(it, fuels, expenses) } }
+    val types = vm.recordTypes().collectAsState(initial = emptyList()).value
+    val typeNames = remember(types) { types.associate { it.id to it.name } }
     var filter by remember { mutableStateOf<ReminderState?>(null) }
-    val statuses = rs.map { it to DueCalculator.evaluate(it, currentOdometer, LocalDate.now()) }
-    val filtered = if (filter == null) statuses else statuses.filter { it.second.state == filter }
-    ScreenHeader("یادآورها", modifier, actions = {
-        TextButton(onClick = { form = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن یادآور"); Spacer(Modifier.width(4.dp)); Text("افزودن") }
-    }) {
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val today = remember { LocalDate.now() }
+    val statuses = remember(rs, currentOdometer, today) { rs.map { it to DueCalculator.evaluate(it, currentOdometer, today) } }
+    val filtered = remember(statuses, filter) { if (filter == null) statuses else statuses.filter { it.second.state == filter } }
+    ScreenHeader(
+        "یادآورها",
+        modifier,
+        info = SectionInfo(
+            "یادآورها",
+            "یادآور به شما می‌گوید هر چند ماه یا هر چند کیلومتر یک سرویس لازم است. هر یادآور به یک نوع سرویس وصل می‌شود و بر اساس آخرین سرویس یا لنگر محاسبه می‌شود. وضعیت‌ها: تأخیر، به‌زودی، به‌موقع، غیرفعال و بدون لنگر. برای دریافت اعلان، اجازهٔ اعلان‌ها را فعال کنید.",
+        ),
+        actions = {
+            TextButton(onClick = { form = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن یادآور"); Spacer(Modifier.width(4.dp)); Text("افزودن") }
+        },
+    ) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
                 item {
                     Card(
@@ -163,11 +173,11 @@ internal fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit
     val requestCancel = rememberDiscardRequest(dirty, cancel)
 
     ScreenHeader(if (initial == null) "افزودن یادآور" else "ویرایش یادآور", modifier) {
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { Text("نوع سرویس", style = MaterialTheme.typography.titleSmall) }
             item { RecordTypeDropdown(types, type) { type = it } }
-            item { TextField(months, { months = it }, Modifier.fillMaxWidth(), label = { Text("فاصله ماهانه") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true) }
-            item { TextField(distance, { distance = it }, Modifier.fillMaxWidth(), label = { Text("فاصله مسافت (${distanceLabel(v.distanceUnit)})") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }
+            item { TextField(months, { months = it }, Modifier.fillMaxWidth(), label = { Text("فاصله ماهانه") }, placeholder = { Text("مثال: ۶") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true) }
+            item { TextField(distance, { distance = it }, Modifier.fillMaxWidth(), label = { Text("فاصله مسافت (${distanceLabel(v.distanceUnit)})") }, placeholder = { Text("مثال: ۵۰۰۰") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true) }
             item {
                 Row(Modifier.toggleable(value = active, role = Role.Switch, onValueChange = { active = it }), verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = active, onCheckedChange = null)

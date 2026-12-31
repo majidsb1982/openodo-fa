@@ -97,17 +97,22 @@ internal fun RecordsScreen(state: ShellState, vm: AppViewModel, modifier: Modifi
         }.sortedByDescending { it.date }
     }
 
-    val months = entries.groupBy { YearMonth.from(it.date) }
-    val models = buildList {
-        months.keys.sortedDescending().forEach { month ->
-            val list = months.getValue(month).sortedByDescending { it.date }
-            list.forEachIndexed { index, entry ->
-                add(TimelineModel(entry, Jalali.formatYearMonth(month).takeIf { index == 0 }, index == list.lastIndex))
+    val models = remember(entries) {
+        val months = entries.groupBy { YearMonth.from(it.date) }
+        buildList {
+            months.keys.sortedDescending().forEach { month ->
+                val list = months.getValue(month).sortedByDescending { it.date }
+                list.forEachIndexed { index, entry ->
+                    add(TimelineModel(entry, Jalali.formatYearMonth(month).takeIf { index == 0 }, index == list.lastIndex))
+                }
             }
         }
     }
 
-    ScreenHeader("سوابق", modifier, actions = {
+    ScreenHeader("سوابق", modifier, info = SectionInfo(
+        "سوابق",
+        "همهٔ سوخت‌گیری‌ها، شارژها و هزینه‌های خودروی فعال این‌جا به ترتیب تاریخ نمایش داده می‌شوند. با فیلترها می‌توانید فقط سوخت یا یک دستهٔ خاص را ببینید. روی هر مورد بزنید تا جزئیات، رسید، ویرایش و حذف نمایش داده شود.",
+    ), actions = {
         Box {
             IconButton(onClick = { addMenu = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن مورد") }
             DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
@@ -116,7 +121,7 @@ internal fun RecordsScreen(state: ShellState, vm: AppViewModel, modifier: Modifi
             }
         }
     }) {
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HistoryFilter.entries.forEach { f ->
                     FilterChip(filter == f, { filter = f }, label = { Text(f.label) })
@@ -162,8 +167,6 @@ internal fun RecordsScreen(state: ShellState, vm: AppViewModel, modifier: Modifi
 }
 
 private data class TimelineModel(val entry: HistoryEntry, val monthHeader: String?, val isLast: Boolean)
-
-private fun isolateLtr(text: String): String = "\u2066$text\u2069"
 
 private fun HistoryEntry.key(): String = when (this) {
     is HistoryEntry.Fuel -> "f${entry.id}"

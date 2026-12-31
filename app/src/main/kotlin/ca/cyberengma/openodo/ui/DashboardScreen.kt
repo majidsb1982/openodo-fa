@@ -42,25 +42,44 @@ internal fun DashboardScreen(
     onVehicles: () -> Unit,
 ) {
     val v = state.vehicles.firstOrNull { it.id == state.activeVehicleId }
-    ScreenHeader(v?.name ?: "داشبورد", modifier, eyebrow = "داشبورد") {
+    ScreenHeader(
+        v?.name ?: "داشبورد",
+        modifier,
+        eyebrow = "داشبورد",
+        info = SectionInfo(
+            "داشبورد",
+            "این بخش خلاصهٔ خودروی فعال را نشان می‌دهد: قرائت فعلی کیلومترشمار، میان‌برهای ثبت سریع سوخت و هزینه، یادآورهای نزدیک و آخرین سوخت‌گیری‌ها. برای ثبت سریع از دکمه‌های پایین استفاده کنید و برای دیدن همهٔ سوابق به بخش «سوابق» بروید.",
+        ),
+    ) {
         if (v == null) {
-            Column(Modifier.padding(20.dp)) { EmptyState("اولین خودرو را تنظیم کنید", "اُپن‌اُدو گزارش شما را روی همین دستگاه نگه می‌دارد.", "رفتن به خودروها", onVehicles) }
+            Column(Modifier.padding(16.dp)) { EmptyState("اولین خودرو را تنظیم کنید", "خودرویار گزارش شما را روی همین دستگاه نگه می‌دارد.", "رفتن به خودروها", onVehicles) }
             return@ScreenHeader
         }
         val fuels = viewModel.fuelEntries(v.id).collectAsState(initial = emptyList()).value
         val expenses = viewModel.expenseRecords(v.id).collectAsState(initial = emptyList()).value
         val reminders = viewModel.reminders(v.id).collectAsState(initial = emptyList()).value
-        val typeNames = viewModel.recordTypes().collectAsState(initial = emptyList()).value.associate { it.id to it.name }
-        val currentOdometer = currentOdometer(v, fuels, expenses)
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item { HeroCard(v, currentOdometer) }
-            item { QuickActions(onFuel, onExpense, onReminder) }
-            item { Text("یادآورهای فعال", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-            if (reminders.isEmpty()) item { EmptyState("هنوز یادآوری نیست", "یک بازه سرویس اضافه کنید تا به‌موقع باشید.", "افزودن یادآور", onReminder) }
-            items(reminders.take(3), key = { "reminder-${it.id}" }) { ReminderCard(it, DueCalculator.evaluate(it, currentOdometer, LocalDate.now()), typeNames[it.typeId] ?: "سرویس", v, currentOdometer, viewModel, { onEditReminder(it.id) }) }
-            item { Text("سوخت اخیر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-            if (fuels.isEmpty()) item { EmptyState("سابقه سوخت نیست", "اولین سوخت‌گیری یا شارژ را ثبت کنید.", "افزودن سوخت", onFuel) }
-            items(fuels.take(3), key = { "fuel-${it.id}" }) { fuel -> RecentFuelRow(fuel, v) }
+        val types = viewModel.recordTypes().collectAsState(initial = emptyList()).value
+        val typeNames = remember(types) { types.associate { it.id to it.name } }
+        val currentOdometer = remember(v, fuels, expenses) { currentOdometer(v, fuels, expenses) }
+        val today = remember { LocalDate.now() }
+        val reminderStatuses = remember(reminders, currentOdometer, today) {
+            reminders.take(3).map { it to DueCalculator.evaluate(it, currentOdometer, today) }
+        }
+        val recentFuels = remember(fuels) { fuels.take(3) }
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item(key = "dashboard-hero") { HeroCard(v, currentOdometer) }
+            item(key = "dashboard-actions") { QuickActions(onFuel, onExpense, onReminder) }
+            item(key = "dashboard-reminders-title") { Text("یادآورهای فعال", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            if (reminders.isEmpty()) item(key = "dashboard-reminders-empty") { EmptyState("هنوز یادآوری نیست", "یک بازه سرویس اضافه کنید تا به‌موقع باشید.", "افزودن یادآور", onReminder) }
+            items(reminderStatuses, key = { "reminder-${it.first.id}" }) { (reminder, status) ->
+                ReminderCard(reminder, status, typeNames[reminder.typeId] ?: "سرویس", v, currentOdometer, viewModel, { onEditReminder(reminder.id) })
+            }
+            item(key = "dashboard-fuel-title") { Text("سوخت اخیر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            if (fuels.isEmpty()) item(key = "dashboard-fuel-empty") { EmptyState("سابقه سوخت نیست", "اولین سوخت‌گیری یا شارژ را ثبت کنید.", "افزودن سوخت", onFuel) }
+            items(recentFuels, key = { "fuel-${it.id}" }) { fuel -> RecentFuelRow(fuel, v) }
         }
     }
 }

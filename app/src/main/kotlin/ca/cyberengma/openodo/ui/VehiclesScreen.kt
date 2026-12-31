@@ -34,10 +34,18 @@ internal fun VehiclesScreen(state: ShellState, viewModel: AppViewModel, modifier
         VehicleForm({ viewModel.save(it); form = false; editing = null }, { form = false; editing = null }, modifier, editing)
         return
     }
-    ScreenHeader("خودروها", modifier, actions = {
-        TextButton(onClick = { form = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن خودرو"); Spacer(Modifier.width(4.dp)); Text("افزودن") }
-    }) {
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ScreenHeader(
+        "خودروها",
+        modifier,
+        info = SectionInfo(
+            "خودروها",
+            "خودروهای شما در گاراژ نگهداری می‌شوند. برای هر خودرو واحد مسافت، حجم، انرژی و واحد پول را جداگانه تنظیم کنید. خودروی فعال در داشبورد و آمار استفاده می‌شود. با زدن روی کارت، خودرو فعال می‌شود.",
+        ),
+        actions = {
+            TextButton(onClick = { form = true }) { Icon(Icons.Filled.Add, contentDescription = "افزودن خودرو"); Spacer(Modifier.width(4.dp)); Text("افزودن") }
+        },
+    ) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (state.vehicles.isEmpty()) {
                 item { EmptyState("گاراژ شما خالی است", "اولین خودرو را اضافه کنید تا گزارش خصوصی و آفلاین شروع شود.", "افزودن خودرو") { form = true } }
             }
@@ -103,12 +111,12 @@ private fun VehicleForm(save: (Vehicle) -> Unit, cancel: () -> Unit, modifier: M
     val requestCancel = rememberDiscardRequest(dirty, cancel)
 
     ScreenHeader(if (initial == null) "افزودن خودرو" else "ویرایش خودرو", modifier) {
-        LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item { TextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("نام خودرو") }, singleLine = true) }
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item { TextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("نام خودرو") }, placeholder = { Text("مثال: پژو ۲۰۶") }, singleLine = true) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextField(make, { make = it }, Modifier.weight(1f), label = { Text("سازنده") }, singleLine = true)
-                    TextField(model, { model = it }, Modifier.weight(1f), label = { Text("مدل") }, singleLine = true)
+                    TextField(make, { make = it }, Modifier.weight(1f), label = { Text("سازنده") }, placeholder = { Text("مثال: پژو") }, singleLine = true)
+                    TextField(model, { model = it }, Modifier.weight(1f), label = { Text("مدل") }, placeholder = { Text("مثال: ۲۰۶") }, singleLine = true)
                 }
             }
             item { Text("نوع سوخت", style = MaterialTheme.typography.titleSmall) }

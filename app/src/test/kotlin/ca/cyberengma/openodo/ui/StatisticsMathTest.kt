@@ -28,6 +28,13 @@ class StatisticsMathTest {
     }
 
     @Test
+    fun `per distance cost scales with the selected unit`() {
+        val miles = ca.cyberengma.openodo.core.units.DistanceUnit.MILES
+        assertEquals(10L, StatisticsMath.perDistance(10_000L, 1_609_344L, miles))
+        assertEquals(10L, StatisticsMath.perDistance(10_000L, 1_000L, ca.cyberengma.openodo.core.units.DistanceUnit.METRES))
+    }
+
+    @Test
     fun `daily cost divides whole minor units and handles bad periods`() {
         assertEquals(333L, StatisticsMath.costPerDay(1_000L, 3L))
         assertNull(StatisticsMath.costPerDay(1_000L, 0L))
