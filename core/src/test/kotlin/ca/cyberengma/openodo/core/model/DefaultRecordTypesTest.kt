@@ -11,8 +11,8 @@ class DefaultRecordTypesTest {
         assertEquals(14, count(RecordCategory.SERVICE))
         assertEquals(8, count(RecordCategory.REPAIR))
         assertEquals(9, count(RecordCategory.UPGRADE))
-        assertEquals(9, count(RecordCategory.OTHER))
-        assertEquals(40, DefaultRecordTypes.all.size)
+        assertEquals(13, count(RecordCategory.OTHER))
+        assertEquals(44, DefaultRecordTypes.all.size)
     }
 
     @Test

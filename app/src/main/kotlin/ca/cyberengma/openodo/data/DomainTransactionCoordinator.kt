@@ -3,9 +3,11 @@ package ca.cyberengma.openodo.data
 
 import androidx.room.withTransaction
 import ca.cyberengma.openodo.core.model.ExpenseRecord
+import ca.cyberengma.openodo.core.model.RecordCategory
 import ca.cyberengma.openodo.core.model.Vehicle
 import ca.cyberengma.openodo.core.portability.ImportResult
 import ca.cyberengma.openodo.core.portability.PortabilityDomain
+import ca.cyberengma.openodo.core.portability.importer.OpenOdoCsvImporter
 import ca.cyberengma.openodo.core.reminders.ResetResolver
 import ca.cyberengma.openodo.data.local.ExpenseLineItemDao
 import ca.cyberengma.openodo.data.local.ExpenseLineItemEntity
@@ -64,6 +66,65 @@ class DomainTransactionCoordinator @Inject constructor(
         newVehicleId
     }
 
+    /** Applies the app's own exported CSV into an existing vehicle. Identical rows are skipped. */
+    suspend fun importOwnCsv(vehicleId: Long, parsed: OpenOdoCsvImporter.Parsed): OwnCsvImportSummary = database.withTransaction {
+        val now = System.currentTimeMillis()
+        when (parsed.kind) {
+            OpenOdoCsvImporter.Kind.FUEL -> {
+                val known = fuels.findForVehicle(vehicleId).map { it.toCore() }.map(::fuelSignature).toMutableSet()
+                var imported = 0
+                var duplicates = 0
+                parsed.fuelEntries.forEach { entry ->
+                    val candidate = entry.copy(id = 0, vehicleId = vehicleId, createdAt = now, updatedAt = now)
+                    if (known.add(fuelSignature(candidate))) {
+                        fuels.insert(candidate.toEntity())
+                        imported++
+                    } else {
+                        duplicates++
+                    }
+                }
+                OwnCsvImportSummary(parsed.kind, imported, duplicates, parsed.notes.count { it.level == ca.cyberengma.openodo.core.portability.ImportLevel.SKIP })
+            }
+            OpenOdoCsvImporter.Kind.EXPENSE -> {
+                val known = expensesForVehicle(vehicleId).map(::expenseSignature).toMutableSet()
+                val typeCache = mutableMapOf<Long, String?>()
+                var imported = 0
+                var duplicates = 0
+                var invalid = parsed.notes.count { it.level == ca.cyberengma.openodo.core.portability.ImportLevel.SKIP }
+                parsed.expenseRecords.forEach { record ->
+                    val mapped = record.lineItems.mapNotNull { item ->
+                        val category = typeCache.getOrPut(item.typeId) { recordTypes.findById(item.typeId)?.category }
+                        if (category == null) { invalid++; null } else item to category
+                    }
+                    if (mapped.isEmpty()) return@forEach
+                    val candidate = record.copy(
+                        id = 0,
+                        vehicleId = vehicleId,
+                        category = RecordCategory.valueOf(mapped.first().second),
+                        lineItems = mapped.map { it.first },
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                    if (!known.add(expenseSignature(candidate))) { duplicates++; return@forEach }
+                    val id = expenses.insert(candidate.toEntity())
+                    lineItems.insertAll(candidate.lineItems.map { it.toEntity(id) })
+                    imported++
+                }
+                OwnCsvImportSummary(parsed.kind, imported, duplicates, invalid)
+            }
+            OpenOdoCsvImporter.Kind.UNKNOWN -> OwnCsvImportSummary(parsed.kind, 0, 0, parsed.notes.size)
+        }
+    }
+
+    private fun fuelSignature(entry: ca.cyberengma.openodo.core.model.FuelEntry): String =
+        "${entry.date}|${entry.odometer.value}|${entry.kind.name}|${entry.volume?.value ?: ""}|${entry.energy?.value ?: ""}|${entry.totalCost.minor}|${entry.totalCost.currency}"
+
+    private fun expenseSignature(record: ExpenseRecord): String =
+        "${record.date}|${record.odometer.value}|" + record.lineItems
+            .map { "${it.typeId}:${it.cost.minor}:${it.cost.currency}" }
+            .sorted()
+            .joinToString(",")
+
     suspend fun saveExpense(record: ExpenseRecord): Long = database.withTransaction {
         val entity = record.toEntity()
         val previous = entity.id.takeIf { it != 0L }?.let { findExpenseWithItems(it) }
@@ -115,3 +176,10 @@ class DomainTransactionCoordinator @Inject constructor(
         return entity.toCore().copy(lineItems = items.map(ExpenseLineItemEntity::toCore))
     }
 }
+
+data class OwnCsvImportSummary(
+    val kind: OpenOdoCsvImporter.Kind,
+    val imported: Int,
+    val duplicates: Int,
+    val skipped: Int,
+)

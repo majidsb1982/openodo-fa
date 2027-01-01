@@ -23,14 +23,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ca.cyberengma.openodo.core.model.*
 import ca.cyberengma.openodo.core.portability.ImportResult
+import ca.cyberengma.openodo.core.portability.importer.OpenOdoCsvImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val csvFormatsHint: String = "فرمت‌های پشتیبانی‌شده: " +
-    "${isolateLtr("Drivvo (#Vehicle, #Refueling, #Expense, #Service)")} و " +
-    "${isolateLtr("Fuelio (## Vehicle, ## Log)")} با جداکنندهٔ , یا ;. " +
-    "خروجی CSV خود برنامه فقط برای مشاهده و صفحه‌گسترده است؛ بازگردانی کامل با پشتیبان JSON انجام می‌شود."
+    "${isolateLtr("Drivvo (#Vehicle, #Refueling, #Expense, #Service)")}، " +
+    "${isolateLtr("Fuelio (## Vehicle, ## Log)")} و خروجی CSV خود خودرویار (سوخت و هزینه) با جداکنندهٔ , یا ;. " +
+    "وارد کردن CSV خودرویار در خودروی فعال انجام می‌شود و ردیف‌های تکراری را رد می‌کند. بازگردانی کامل با پشتیبان JSON انجام می‌شود."
 
 @Composable
 internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
@@ -57,6 +58,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(vm.backupJson().toByteArray()) } }.isSuccess
             }
+            if (ok) vm.markBackupDone()
             message = if (ok) "پشتیبان JSON ساخته شد" else "ذخیرهٔ پشتیبان ممکن نشد"
         }
     }
@@ -93,11 +95,36 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runExclusive {
-            val parsed = runCatching {
+            val text = runCatching {
                 withContext(Dispatchers.IO) {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("cannot open CSV")
-                    val text = decodeCsv(bytes)
+                    decodeCsv(bytes)
+                }
+            }.getOrNull()
+            if (text == null) {
+                preview = null
+                message = "فایل CSV خوانده نشد یا خراب است"
+                return@runExclusive
+            }
+            if (OpenOdoCsvImporter.detect(text) != OpenOdoCsvImporter.Kind.UNKNOWN) {
+                vm.importOwnCsv(text).onSuccess { summary ->
+                    preview = null
+                    val label = if (summary.kind == OpenOdoCsvImporter.Kind.FUEL) "سوخت" else "هزینه"
+                    val parts = buildList {
+                        add("${faDigits(summary.imported.toLong())} ردیف $label وارد شد")
+                        if (summary.duplicates > 0) add("${faDigits(summary.duplicates.toLong())} تکراری رد شد")
+                        if (summary.skipped > 0) add("${faDigits(summary.skipped.toLong())} نامعتبر رد شد")
+                    }
+                    message = parts.joinToString(" • ")
+                }.onFailure {
+                    preview = null
+                    message = "وارد کردن CSV خودرویار ممکن نشد. خودروی فعال را بررسی کنید"
+                }
+                return@runExclusive
+            }
+            val parsed = runCatching {
+                withContext(Dispatchers.IO) {
                     val isDrivvo = text.lineSequence().any { it.trim().trim('"').startsWith("#Refueling", ignoreCase = true) }
                     if (isDrivvo) vm.importDrivvo(text) else vm.importFuelio(text)
                 }
@@ -105,14 +132,14 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
             parsed.onSuccess { p ->
                 if (p.domain.vehicles.size != 1) {
                     preview = null
-                    message = "فایل CSV خودرو معتبر ندارد یا قالب آن پشتیبانی نمی‌شود. فرمت‌های پشتیبانی‌شده: Drivvo یا Fuelio."
+                    message = "فایل CSV خودرو معتبر ندارد یا قالب آن پشتیبانی نمی‌شود. فرمت‌های پشتیبانی‌شده: Drivvo، Fuelio یا خروجی CSV خودرویار."
                 } else {
                     preview = p
                     message = "قبل از اعمال، واردات را بررسی کنید"
                 }
             }.onFailure {
                 preview = null
-                message = "فایل CSV خوانده نشد یا خراب است. فایل Drivvo یا Fuelio (با جداکننده , یا ;) را بررسی کنید"
+                message = "فایل CSV خوانده نشد یا خراب است. فایل Drivvo، Fuelio یا خروجی CSV خودرویار (با جداکننده , یا ;) را بررسی کنید"
             }
         }
     }
@@ -123,7 +150,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
         eyebrow = "داده آفلاین",
         info = SectionInfo(
             "انتقال داده",
-            "از این بخش پشتیبان کامل JSON بگیرید و در صورت نیاز بازیابی کنید. خروجی CSV برای مشاهده در صفحه‌گسترده است و برای بازگردانی کامل کافی نیست. وارد کردن CSV از Drivvo یا Fuelio خودرو را به‌صورت جداگانه اضافه می‌کند و قبل از اعمال پیش‌نمایش نشان داده می‌شود.",
+            "از این بخش پشتیبان کامل JSON بگیرید و در صورت نیاز بازیابی کنید. خروجی CSV برای مشاهده در صفحه‌گسترده است. وارد کردن CSV از Drivvo یا Fuelio خودرو را به‌صورت جداگانه اضافه می‌کند و پیش‌نمایش نشان می‌دهد. خروجی CSV خود خودرویار (سوخت و هزینه) در خودروی فعال وارد می‌شود و ردیف‌های تکراری و نامعتبر را رد می‌کند.",
         ),
     ) {
         LazyColumn(
@@ -135,7 +162,7 @@ internal fun PortabilityScreen(vm: AppViewModel, modifier: Modifier) {
             item(key = "portability-restore") { OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/json")) }, Modifier.fillMaxWidth(), enabled = !busy) { Icon(Icons.Outlined.Upload, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("بازیابی JSON") } }
             item(key = "portability-fuel-csv") { OutlinedButton(onClick = { csv.launch("openodo-fuel.csv") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("خروجی CSV سوخت") } }
             item(key = "portability-expense-csv") { OutlinedButton(onClick = { expensesCsv.launch("openodo-expenses.csv") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("خروجی CSV هزینه") } }
-            item(key = "portability-import") { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("وارد کردن CSV درایوو / فیولیو") } }
+            item(key = "portability-import") { OutlinedButton(onClick = { importer.launch(arrayOf("text/csv", "text/plain", "text/comma-separated-values")) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("وارد کردن CSV (خودرویار / درایوو / فیولیو)") } }
             item(key = "portability-formats") {
                 Text(
                     csvFormatsHint,

@@ -19,7 +19,7 @@ import androidx.compose.material.icons.outlined.AddRoad
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -127,7 +127,7 @@ private val guideSections = listOf(
         ),
     ),
     GuideSection(
-        icon = Icons.Outlined.HelpOutline,
+        icon = Icons.AutoMirrored.Outlined.HelpOutline,
         title = "رفع اشکال سریع",
         steps = listOf(
             "اگر اعلان یادآور نمی‌رسد، اجازهٔ اعلان‌ها را در تنظیمات برنامه روشن کنید و حالت صرفه‌جویی باتری را بررسی کنید.",

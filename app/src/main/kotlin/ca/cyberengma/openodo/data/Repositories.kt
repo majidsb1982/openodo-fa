@@ -49,6 +49,7 @@ interface FuelEntryRepository {
     fun observeForVehicle(vehicleId: Long): Flow<List<FuelEntry>>
     suspend fun save(entry: FuelEntry): Long
     suspend fun delete(entry: FuelEntry)
+    suspend fun hasAny(): Boolean
 }
 
 class RoomFuelEntryRepository @Inject constructor(private val dao: FuelEntryDao) : FuelEntryRepository {
@@ -60,12 +61,14 @@ class RoomFuelEntryRepository @Inject constructor(private val dao: FuelEntryDao)
         return entity.id
     }
     override suspend fun delete(entry: FuelEntry) = dao.delete(entry.toEntity())
+    override suspend fun hasAny(): Boolean = dao.countAll() > 0
 }
 
 interface ExpenseRecordRepository {
     fun observeForVehicle(vehicleId: Long): Flow<List<ExpenseRecord>>
     suspend fun save(record: ExpenseRecord): Long
     suspend fun delete(record: ExpenseRecord)
+    suspend fun hasAny(): Boolean
 }
 
 class RoomExpenseRecordRepository @Inject constructor(
@@ -94,6 +97,8 @@ class RoomExpenseRecordRepository @Inject constructor(
         lineItems.deleteForRecord(record.id)
         dao.delete(record.toEntity())
     }
+
+    override suspend fun hasAny(): Boolean = dao.countAll() > 0
 }
 
 interface ReminderRepository {
@@ -101,6 +106,7 @@ interface ReminderRepository {
     fun observeActiveForVehicle(vehicleId: Long): Flow<List<Reminder>>
     suspend fun save(reminder: Reminder): Long
     suspend fun delete(reminder: Reminder)
+    suspend fun hasAny(): Boolean
 }
 
 class RoomReminderRepository @Inject constructor(private val dao: ReminderDao) : ReminderRepository {
@@ -113,4 +119,5 @@ class RoomReminderRepository @Inject constructor(private val dao: ReminderDao) :
         return entity.id
     }
     override suspend fun delete(reminder: Reminder) = dao.delete(reminder.toEntity())
+    override suspend fun hasAny(): Boolean = dao.countAll() > 0
 }

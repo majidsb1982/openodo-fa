@@ -34,6 +34,8 @@ import ca.cyberengma.openodo.core.portability.PortabilityDomain
 import ca.cyberengma.openodo.core.portability.ImportResult
 import ca.cyberengma.openodo.core.portability.importer.DrivvoImporter
 import ca.cyberengma.openodo.core.portability.importer.FuelioImporter
+import ca.cyberengma.openodo.core.portability.importer.OpenOdoCsvImporter
+import ca.cyberengma.openodo.data.OwnCsvImportSummary
 import ca.cyberengma.openodo.core.portability.csv.CsvExport
 import java.io.StringWriter
 import ca.cyberengma.openodo.ui.util.NumberFormatPrefs
@@ -65,9 +67,11 @@ class AppViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            if (recordTypes.observeAll().first().isEmpty()) {
-                DefaultRecordTypes.all.forEach { recordTypes.save(it) }
-            }
+            val existing = recordTypes.observeAll().first()
+            val existingKeys = existing.map { it.category to it.name }.toSet()
+            DefaultRecordTypes.all
+                .filterNot { (it.category to it.name) in existingKeys }
+                .forEach { recordTypes.save(it) }
         }
     }
     private val selected = MutableStateFlow<Long?>(preferences.getLong("active_vehicle_id", 0L).takeIf { it != 0L })
@@ -76,6 +80,28 @@ class AppViewModel @Inject constructor(
             .getOrDefault(ThemeMode.SYSTEM),
     )
     val themeMode: StateFlow<ThemeMode> = selectedTheme
+
+    private val selectedLastBackup = MutableStateFlow(preferences.getLong("last_backup_at", 0L).takeIf { it > 0L })
+    val lastBackupAt: StateFlow<Long?> = selectedLastBackup
+    private val selectedBackupDismissed = MutableStateFlow(preferences.getLong("backup_reminder_dismissed_at", 0L).takeIf { it > 0L })
+    val backupReminderDismissedAt: StateFlow<Long?> = selectedBackupDismissed
+
+    fun markBackupDone() {
+        val now = System.currentTimeMillis()
+        selectedLastBackup.value = now
+        selectedBackupDismissed.value = null
+        preferences.edit().putLong("last_backup_at", now).remove("backup_reminder_dismissed_at").apply()
+    }
+
+    fun dismissBackupReminder() {
+        val now = System.currentTimeMillis()
+        selectedBackupDismissed.value = now
+        preferences.edit().putLong("backup_reminder_dismissed_at", now).apply()
+    }
+
+    suspend fun hasRecordData(): Boolean = withContext(Dispatchers.IO) {
+        fuels.hasAny() || expenses.hasAny() || reminders.hasAny()
+    }
     val state: StateFlow<ShellState> = combine(vehicles.observeActive(), vehicles.observeArchived(), selected) { active, archived, selectedId ->
         val effectiveId = selectedId?.takeIf { id -> active.any { it.id == id } } ?: active.firstOrNull()?.id
         ShellState(active, archived, effectiveId, isLoaded = true)
@@ -180,6 +206,15 @@ class AppViewModel @Inject constructor(
 
     suspend fun importDrivvo(csv: String): ImportResult = withContext(Dispatchers.IO) { DrivvoImporter.import(csv) }
     suspend fun importFuelio(csv: String): ImportResult = withContext(Dispatchers.IO) { FuelioImporter.import(csv) }
+
+    suspend fun importOwnCsv(csv: String): Result<OwnCsvImportSummary> = runCatching {
+        withContext(Dispatchers.IO) {
+            val vehicleId = requireNotNull(state.value.activeVehicleId) { "no active vehicle" }
+            val parsed = OpenOdoCsvImporter.import(csv)
+            require(parsed.kind != OpenOdoCsvImporter.Kind.UNKNOWN) { "unknown csv" }
+            transactions.importOwnCsv(vehicleId, parsed)
+        }
+    }
 
     suspend fun applyImport(result: ImportResult): Result<Long> = runCatching {
         withContext(Dispatchers.IO) {

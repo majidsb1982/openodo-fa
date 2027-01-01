@@ -11,8 +11,8 @@ object CsvExport {
     }, writer)
 
     fun fuelEntries(domain: PortabilityDomain, writer: Writer) = Rfc4180.write(sequence {
-        yield(listOf("id","vehicle_id","date","odometer_m","kind","volume_ml","energy_wh","total_cost_minor","currency","fuel_label"))
-        domain.fuelEntries.forEach { yield(listOf(it.id.toString(),it.vehicleId.toString(),it.date.toString(),it.odometer.value.toString(),it.kind.name,it.volume?.value?.toString() ?: "",it.energy?.value?.toString() ?: "",it.totalCost.minor.toString(),it.totalCost.currency,it.fuelLabel)) }
+        yield(listOf("id","vehicle_id","date","odometer_m","kind","volume_ml","energy_wh","total_cost_minor","currency","fuel_label","full_tank","missed_previous_fill_up"))
+        domain.fuelEntries.forEach { yield(listOf(it.id.toString(),it.vehicleId.toString(),it.date.toString(),it.odometer.value.toString(),it.kind.name,it.volume?.value?.toString() ?: "",it.energy?.value?.toString() ?: "",it.totalCost.minor.toString(),it.totalCost.currency,it.fuelLabel,if (it.fullTank) "1" else "0",if (it.missedPreviousFillUp) "1" else "0")) }
     }, writer)
 
     fun expenseRecords(domain: PortabilityDomain, writer: Writer) = Rfc4180.write(sequence {
