@@ -155,7 +155,7 @@ fun OpenOdoApp(viewModel: AppViewModel) {
         NavHost(navController, startDestination = startRoute, modifier = Modifier.padding(padding)) {
             composable(Destination.VEHICLES.route) { VehiclesScreen(state, viewModel, Modifier) }
             composable(Destination.DASHBOARD.route) {
-                DashboardScreen(state, viewModel, Modifier, { navController.navigate("fuel/new") }, { navController.navigate("expense/new") }, { navController.navigate("reminder/new") }, { id -> navController.navigate("reminder/edit/$id") }, { navController.navigate(Destination.VEHICLES.route) })
+                DashboardScreen(state, viewModel, Modifier, { navController.navigate("fuel/new") }, { navController.navigate("expense/new") }, { navController.navigate("reminder/new") }, { id -> navController.navigate("reminder/edit/$id") }, { navController.navigate(Destination.VEHICLES.route) }, { navController.navigate(Destination.DATA.route) })
             }
             composable(Destination.RECORDS.route) { RecordsScreen(state, viewModel, Modifier, null) {} }
             composable(Destination.REMINDERS.route) { RemindersScreen(state, viewModel, Modifier, false) {} }

@@ -61,6 +61,12 @@ interface FuelEntryDao {
     @Query("SELECT * FROM fuel_entries WHERE id = :id")
     suspend fun findById(id: Long): FuelEntryEntity?
 
+    @Query("SELECT * FROM fuel_entries WHERE vehicleId = :vehicleId")
+    suspend fun findForVehicle(vehicleId: Long): List<FuelEntryEntity>
+
+    @Query("SELECT COUNT(*) FROM fuel_entries")
+    suspend fun countAll(): Int
+
     @Insert
     suspend fun insert(entry: FuelEntryEntity): Long
 
@@ -87,6 +93,9 @@ interface ExpenseRecordDao {
 
     @Query("SELECT * FROM expense_records WHERE vehicleId = :vehicleId")
     suspend fun findForVehicle(vehicleId: Long): List<ExpenseRecordEntity>
+
+    @Query("SELECT COUNT(*) FROM expense_records")
+    suspend fun countAll(): Int
 
     @Insert
     suspend fun insert(record: ExpenseRecordEntity): Long
@@ -147,6 +156,9 @@ interface ReminderDao {
 
     @Query("SELECT * FROM reminders WHERE id = :id")
     suspend fun findById(id: Long): ReminderEntity?
+
+    @Query("SELECT COUNT(*) FROM reminders")
+    suspend fun countAll(): Int
 
     @Insert
     suspend fun insert(reminder: ReminderEntity): Long

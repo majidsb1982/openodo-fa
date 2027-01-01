@@ -40,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import ca.cyberengma.openodo.core.model.*
 import ca.cyberengma.openodo.core.reminders.DueCalculator
+import ca.cyberengma.openodo.core.reminders.ReminderPresets
 import ca.cyberengma.openodo.core.reminders.ReminderState
 import ca.cyberengma.openodo.core.reminders.ReminderStatus
 import ca.cyberengma.openodo.core.units.*
@@ -156,7 +157,8 @@ internal fun RemindersScreen(state: ShellState, vm: AppViewModel, modifier: Modi
 @Composable
 internal fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit, cancel: () -> Unit, modifier: Modifier, initial: Reminder? = null) {
     val locale = Locale.getDefault()
-    val types = vm.recordTypes().collectAsState(initial = emptyList()).value.filter { it.category == RecordCategory.SERVICE }
+    val presetNames = remember { ReminderPresets.typeNames() }
+    val types = vm.recordTypes().collectAsState(initial = emptyList()).value.filter { it.category == RecordCategory.SERVICE || it.name in presetNames }
     var type by remember(initial?.id) { mutableStateOf(initial?.typeId ?: 0) }
     var typeInitialized by remember(initial?.id) { mutableStateOf(false) }
     var months by remember(initial) { mutableStateOf(initial?.intervalMonths?.let { faDigitsPlain(it.toLong()) } ?: "") }
@@ -174,6 +176,28 @@ internal fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit
 
     ScreenHeader(if (initial == null) "افزودن یادآور" else "ویرایش یادآور", modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (initial == null) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("قالب سند و مدرک", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ReminderPresets.all.forEach { preset ->
+                                val presetType = types.firstOrNull { it.name == preset.typeName }
+                                FilterChip(
+                                    selected = presetType != null && type == presetType.id,
+                                    onClick = {
+                                        if (presetType != null) {
+                                            type = presetType.id
+                                            months = faDigitsPlain(preset.defaultIntervalMonths.toLong())
+                                        }
+                                    },
+                                    label = { Text(preset.label) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             item { Text("نوع سرویس", style = MaterialTheme.typography.titleSmall) }
             item { RecordTypeDropdown(types, type) { type = it } }
             item { TextField(months, { months = it }, Modifier.fillMaxWidth(), label = { Text("فاصله ماهانه") }, placeholder = { Text("مثال: ۶") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true) }

@@ -34,11 +34,17 @@ internal fun SettingsScreen(
 ) {
     val themeMode by vm.themeMode.collectAsState()
     var showAbout by remember { mutableStateOf(false) }
+    val lastBackupAt by vm.lastBackupAt.collectAsState()
+    val backupDismissedAt by vm.backupReminderDismissedAt.collectAsState()
+    var hasRecordData by remember { mutableStateOf(false) }
+    LaunchedEffect(state.vehicles.size) { hasRecordData = vm.hasRecordData() }
+    val showBackupReminder = shouldShowBackupReminder(lastBackupAt, backupDismissedAt, System.currentTimeMillis(), hasRecordData)
     ScreenHeader("تنظیمات", modifier) {
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (showBackupReminder) item(key = "settings-backup-reminder") { BackupReminderCard(onBackup = onData, onDismiss = { vm.dismissBackupReminder() }) }
             item(key = "settings-active-vehicle") { SettingsRow("خودروی فعال", state.vehicles.firstOrNull { it.id == state.activeVehicleId }?.name ?: "بدون خودرو", onVehicles) }
             item(key = "settings-vehicles") { SettingsRow("خودروها", "مدیریت گاراژ و واحدها", onVehicles) }
             item(key = "settings-guide") { SettingsRow("راهنمای استفاده", "آموزش گام‌به‌گام همهٔ بخش‌ها", onGuide) }

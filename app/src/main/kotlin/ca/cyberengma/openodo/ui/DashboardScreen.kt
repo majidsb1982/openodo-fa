@@ -24,6 +24,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ca.cyberengma.openodo.core.fuel.ConsumptionAlert
+import ca.cyberengma.openodo.core.fuel.ConsumptionAlertCalculator
+import ca.cyberengma.openodo.core.fuel.Economy
 import ca.cyberengma.openodo.core.model.*
 import ca.cyberengma.openodo.core.reminders.DueCalculator
 import ca.cyberengma.openodo.core.units.*
@@ -40,6 +43,7 @@ internal fun DashboardScreen(
     onReminder: () -> Unit,
     onEditReminder: (Long) -> Unit,
     onVehicles: () -> Unit,
+    onBackup: () -> Unit,
 ) {
     val v = state.vehicles.firstOrNull { it.id == state.activeVehicleId }
     ScreenHeader(
@@ -66,12 +70,19 @@ internal fun DashboardScreen(
             reminders.take(3).map { it to DueCalculator.evaluate(it, currentOdometer, today) }
         }
         val recentFuels = remember(fuels) { fuels.take(3) }
+        val consumptionAlert = remember(fuels) { ConsumptionAlertCalculator.evaluate(fuels) }
+        val lastBackupAt by viewModel.lastBackupAt.collectAsState()
+        val backupDismissedAt by viewModel.backupReminderDismissedAt.collectAsState()
+        val hasData = fuels.isNotEmpty() || expenses.isNotEmpty() || reminders.isNotEmpty()
+        val showBackupReminder = shouldShowBackupReminder(lastBackupAt, backupDismissedAt, System.currentTimeMillis(), hasData)
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "dashboard-hero") { HeroCard(v, currentOdometer) }
             item(key = "dashboard-actions") { QuickActions(onFuel, onExpense, onReminder) }
+            if (showBackupReminder) item(key = "dashboard-backup-reminder") { BackupReminderCard(onBackup = onBackup, onDismiss = { viewModel.dismissBackupReminder() }) }
+            if (consumptionAlert != null) item(key = "dashboard-consumption-alert") { ConsumptionAlertBadge(consumptionAlert) }
             item(key = "dashboard-reminders-title") { Text("یادآورهای فعال", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             if (reminders.isEmpty()) item(key = "dashboard-reminders-empty") { EmptyState("هنوز یادآوری نیست", "یک بازه سرویس اضافه کنید تا به‌موقع باشید.", "افزودن یادآور", onReminder) }
             items(reminderStatuses, key = { "reminder-${it.first.id}" }) { (reminder, status) ->
@@ -80,6 +91,27 @@ internal fun DashboardScreen(
             item(key = "dashboard-fuel-title") { Text("سوخت اخیر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             if (fuels.isEmpty()) item(key = "dashboard-fuel-empty") { EmptyState("سابقه سوخت نیست", "اولین سوخت‌گیری یا شارژ را ثبت کنید.", "افزودن سوخت", onFuel) }
             items(recentFuels, key = { "fuel-${it.id}" }) { fuel -> RecentFuelRow(fuel, v) }
+        }
+    }
+}
+
+@Composable
+private fun ConsumptionAlertBadge(alert: ConsumptionAlert) {
+    val latest = VehicleValueFormatter.formatDecimal(Economy.litresPer100Km(alert.latestMlPer100Km, 1), 1)
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("مصرف سوخت اخیر بالا رفته", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                Text(
+                    "${faDigits(alert.percentAbove.toLong())}٪ بیشتر از میانگین قبلی • مصرف اخیر $latest لیتر در ۱۰۰ کیلومتر",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
         }
     }
 }

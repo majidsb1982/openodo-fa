@@ -31,6 +31,7 @@ internal fun importCodeText(code: String): String = when (code) {
     "INVALID_ODOMETER" -> "کیلومترشمار نامعتبر است"
     "INVALID_VOLUME" -> "حجم سوخت نامعتبر است"
     "INVALID_COST" -> "هزینه نامعتبر است"
+    "INVALID_TYPE" -> "نوع هزینه نامعتبر است"
     "DRIVVO_MISSED_DEFAULT_FALSE" -> "ستون سوخت‌گیری از دست‌رفته وجود ندارد؛ نادرست ثبت شد"
     else -> code
 }
