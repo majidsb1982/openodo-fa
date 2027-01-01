@@ -29,6 +29,7 @@ import ca.cyberengma.openodo.core.fuel.ConsumptionAlertCalculator
 import ca.cyberengma.openodo.core.fuel.Economy
 import ca.cyberengma.openodo.core.model.*
 import ca.cyberengma.openodo.core.reminders.DueCalculator
+import ca.cyberengma.openodo.core.reminders.ServiceDatePredictor
 import ca.cyberengma.openodo.core.units.*
 import java.time.LocalDate
 import java.util.Locale
@@ -65,6 +66,7 @@ internal fun DashboardScreen(
         val types = viewModel.recordTypes().collectAsState(initial = emptyList()).value
         val typeNames = remember(types) { types.associate { it.id to it.name } }
         val currentOdometer = remember(v, fuels, expenses) { currentOdometer(v, fuels, expenses) }
+        val odometerRate = remember(fuels, expenses) { ServiceDatePredictor.averageRate(odometerReadings(fuels, expenses)) }
         val today = remember { LocalDate.now() }
         val reminderStatuses = remember(reminders, currentOdometer, today) {
             reminders.take(3).map { it to DueCalculator.evaluate(it, currentOdometer, today) }
@@ -86,7 +88,7 @@ internal fun DashboardScreen(
             item(key = "dashboard-reminders-title") { Text("یادآورهای فعال", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             if (reminders.isEmpty()) item(key = "dashboard-reminders-empty") { EmptyState("هنوز یادآوری نیست", "یک بازه سرویس اضافه کنید تا به‌موقع باشید.", "افزودن یادآور", onReminder) }
             items(reminderStatuses, key = { "reminder-${it.first.id}" }) { (reminder, status) ->
-                ReminderCard(reminder, status, typeNames[reminder.typeId] ?: "سرویس", v, currentOdometer, viewModel, { onEditReminder(reminder.id) })
+                ReminderCard(reminder, status, typeNames[reminder.typeId] ?: "سرویس", v, currentOdometer, viewModel, { onEditReminder(reminder.id) }, odometerRate)
             }
             item(key = "dashboard-fuel-title") { Text("سوخت اخیر", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             if (fuels.isEmpty()) item(key = "dashboard-fuel-empty") { EmptyState("سابقه سوخت نیست", "اولین سوخت‌گیری یا شارژ را ثبت کنید.", "افزودن سوخت", onFuel) }
@@ -127,9 +129,12 @@ private fun HeroCard(v: Vehicle, currentOdometer: Metres?) {
     }
 }
 
-internal fun currentOdometer(vehicle: Vehicle, fuels: List<FuelEntry>, expenses: List<ExpenseRecord>): Metres? {
-    val readings = (fuels.map { RecordedOdometer(it.date, it.odometer) } + expenses.map { RecordedOdometer(it.date, it.odometer) })
+internal fun odometerReadings(fuels: List<FuelEntry>, expenses: List<ExpenseRecord>): List<RecordedOdometer> =
+    (fuels.map { RecordedOdometer(it.date, it.odometer) } + expenses.map { RecordedOdometer(it.date, it.odometer) })
         .filter { it.odometer.value >= 0 }
+
+internal fun currentOdometer(vehicle: Vehicle, fuels: List<FuelEntry>, expenses: List<ExpenseRecord>): Metres? {
+    val readings = odometerReadings(fuels, expenses)
     return when (val result = CurrentOdometer.of(vehicle, readings)) {
         is CurrentOdometerResult.Value -> result.odometer
         CurrentOdometerResult.Empty -> null
