@@ -43,6 +43,8 @@ import ca.cyberengma.openodo.core.reminders.DueCalculator
 import ca.cyberengma.openodo.core.reminders.ReminderPresets
 import ca.cyberengma.openodo.core.reminders.ReminderState
 import ca.cyberengma.openodo.core.reminders.ReminderStatus
+import ca.cyberengma.openodo.core.reminders.OdometerRate
+import ca.cyberengma.openodo.core.reminders.ServiceDatePredictor
 import ca.cyberengma.openodo.core.units.*
 import ca.cyberengma.openodo.core.validation.ValidationResult
 import ca.cyberengma.openodo.core.validation.Validators
@@ -86,6 +88,7 @@ internal fun RemindersScreen(state: ShellState, vm: AppViewModel, modifier: Modi
     val fuels = if (v == null) emptyList() else vm.fuelEntries(v.id).collectAsState(initial = emptyList()).value
     val expenses = if (v == null) emptyList() else vm.expenseRecords(v.id).collectAsState(initial = emptyList()).value
     val currentOdometer = remember(v, fuels, expenses) { v?.let { currentOdometer(it, fuels, expenses) } }
+    val odometerRate = remember(fuels, expenses) { ServiceDatePredictor.averageRate(odometerReadings(fuels, expenses)) }
     val types = vm.recordTypes().collectAsState(initial = emptyList()).value
     val typeNames = remember(types) { types.associate { it.id to it.name } }
     var filter by remember { mutableStateOf<ReminderState?>(null) }
@@ -149,7 +152,7 @@ internal fun RemindersScreen(state: ShellState, vm: AppViewModel, modifier: Modi
             }
             item { Text("هر کدام زودتر برسد", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (filtered.isEmpty()) item { EmptyState("یادآوری نیست", "یک بازه سرویس مرتبط با نوع سرویس اضافه کنید.", "افزودن یادآور") { form = true } }
-            if (v != null) items(filtered, key = { it.first.id }) { (r, s) -> ReminderCard(r, s, typeNames[r.typeId] ?: "سرویس", v, currentOdometer, vm, { editing = r }) }
+            if (v != null) items(filtered, key = { it.first.id }) { (r, s) -> ReminderCard(r, s, typeNames[r.typeId] ?: "سرویس", v, currentOdometer, vm, { editing = r }, odometerRate) }
         }
     }
 }
@@ -229,7 +232,7 @@ internal fun ReminderForm(v: Vehicle, vm: AppViewModel, save: (Reminder) -> Unit
 }
 
 @Composable
-internal fun ReminderCard(r: Reminder, s: ReminderStatus, name: String, v: Vehicle, currentOdometer: Metres?, vm: AppViewModel, onEdit: () -> Unit) {
+internal fun ReminderCard(r: Reminder, s: ReminderStatus, name: String, v: Vehicle, currentOdometer: Metres?, vm: AppViewModel, onEdit: () -> Unit, odometerRate: OdometerRate? = null) {
     val overdue = s.state == ReminderState.OVERDUE
     val dueSoon = s.state == ReminderState.DUE_SOON
     val accent = when { overdue -> MaterialTheme.colorScheme.error; dueSoon -> MaterialTheme.colorScheme.tertiary; else -> MaterialTheme.colorScheme.primary }
@@ -244,6 +247,11 @@ internal fun ReminderCard(r: Reminder, s: ReminderStatus, name: String, v: Vehic
     val nextDueDate = s.nextDueDate
     val nextDueOdometer = s.nextDueOdometer
     val intervalDistance = r.intervalDistance
+    val prediction = if (r.intervalDistance != null) {
+        ServiceDatePredictor.predict(nextDueOdometer, currentOdometer, odometerRate, LocalDate.now())
+    } else {
+        null
+    }
     val remaining = when {
         remainingDays != null && remainingDays < 0 -> "${faDigits(-remainingDays)} روز تأخیر"
         remainingDistance != null && remainingDistance.value < 0 -> "${VehicleValueFormatter.formatDistance(Metres(-remainingDistance.value), v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)} تأخیر"
@@ -270,6 +278,22 @@ internal fun ReminderCard(r: Reminder, s: ReminderStatus, name: String, v: Vehic
             Text(intervalText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (nextDueDate != null) Text("موعد: ${Jalali.format(nextDueDate)}", style = MaterialTheme.typography.bodySmall, color = accent)
             if (nextDueOdometer != null) Text("موعد: ${VehicleValueFormatter.formatDistance(nextDueOdometer, v.distanceUnit, locale)} ${distanceSymbol(v.distanceUnit)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (r.intervalDistance != null && nextDueOdometer != null) {
+                if (prediction != null) {
+                    val daily = VehicleValueFormatter.formatDistance(Metres(prediction.rate.dailyMetres), v.distanceUnit, locale)
+                    Text(
+                        "تاریخ تقریبی: ${Jalali.format(prediction.predictedDate)} • میانگین روزانه $daily ${distanceSymbol(v.distanceUnit)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (odometerRate == null) {
+                    Text(
+                        "تاریخ تقریبی نامشخص است؛ برای تخمین، ثبت کیلومترشمار در دست‌کم دو تاریخ با فاصلهٔ دو هفته لازم است.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             remaining?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = accent, fontWeight = FontWeight.SemiBold) }
             if (dueSoon && remainingDistance != null && intervalDistance != null) {
                 val progress = (remainingDistance.value.toFloat() / intervalDistance.value.toFloat()).coerceIn(0f, 1f)
