@@ -34,6 +34,7 @@ internal fun SettingsScreen(
 ) {
     val themeMode by vm.themeMode.collectAsState()
     var showAbout by remember { mutableStateOf(false) }
+    var aboutTaps by remember { mutableIntStateOf(0) }
     ScreenHeader("تنظیمات", modifier) {
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -69,18 +70,20 @@ internal fun SettingsScreen(
         }
     }
     if (showAbout) {
+        val showEgg = aboutTaps >= 7
         AlertDialog(
-            onDismissRequest = { showAbout = false },
-            icon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            onDismissRequest = { showAbout = false; aboutTaps = 0 },
+            icon = { IconButton(onClick = { aboutTaps++ }) { Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) } },
             title = { Text("حریم خصوصی و دربارهٔ برنامه") },
             text = {
                 Text(
                     "خودرویار کاملاً آفلاین است؛ هیچ حساب، تبلیغات، ردیاب یا همگام‌سازی ابری ندارد و همهٔ داده‌ها فقط روی همین دستگاه ذخیره می‌شوند.\n\n" +
-                        "این برنامه نسخه‌ای فارسی و بازطراحی‌شده از پروژهٔ متن‌باز OpenOdo است و تحت مجوز GNU GPLv3 منتشر می‌شود. حق نسخه‌برداری و مجوز متعلق به سازندگان OpenOdo است.",
+                        "این برنامه نسخه‌ای فارسی و بازطراحی‌شده از پروژهٔ متن‌باز OpenOdo است و تحت مجوز GNU GPLv3 منتشر می‌شود. حق نسخه‌برداری و مجوز متعلق به سازندگان OpenOdo است." +
+                        if (showEgg) "\n\n🎉 راز خودرویار: هر بار که کیلومترشمار را ثبت می‌کنی، یک قدم به شناختن خودرویت نزدیک‌تر می‌شوی. سفر خوبی داشته باشی!" else "",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
-            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("بستن") } },
+            confirmButton = { TextButton(onClick = { showAbout = false; aboutTaps = 0 }) { Text("بستن") } },
         )
     }
 }
